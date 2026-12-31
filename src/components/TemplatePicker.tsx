@@ -40,7 +40,7 @@ export function TemplatePicker({
           <Layers className="w-3.5 h-3.5 text-[#d96b52]" />
           Pilih Template
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {STRIP_LAYOUTS.map((layout) => {
             const active = config.layout === layout.id;
             return (
@@ -196,11 +196,18 @@ export function TemplatePicker({
         </div>
       </section>
 
-      {/* Nama & Kota (tampil di preview kamera) */}
+      {/* Nama & Kota (langsung tercetak di template strip) */}
       <section className="space-y-2.5">
-        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#766658]">
-          <Type className="w-3.5 h-3.5 text-[#d96b52]" />
-          Label Nama & Kota
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#766658]">
+            <Type className="w-3.5 h-3.5 text-[#d96b52]" />
+            Nama & Kota di Tiket
+          </div>
+          <span className="text-[11px] text-[#766658]">
+            {isDualColumn
+              ? "Tampil di header NAME & atas barcode"
+              : "Tampil di pita bawah tiket"}
+          </span>
         </div>
         <div className="grid sm:grid-cols-2 gap-2.5">
           <div className="space-y-1.5 rounded-xl bg-[#faf6f0] p-2.5 border border-[#e6dbd0]">

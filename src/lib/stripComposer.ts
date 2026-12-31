@@ -223,9 +223,9 @@ export async function composeStrip(
         if (hostImg) drawCoverImage(ctx, hostImg, sx, sy, halfW, sh);
         if (guestImg) drawCoverImage(ctx, guestImg, sx + halfW, sy, halfW, sh);
 
-        // Garis pemisah tipis senada warna maroon tiket
+        // Garis pemisah tipis senada warna template
         ctx.filter = "none";
-        ctx.fillStyle = "#5B1214";
+        ctx.fillStyle = template.dividerColor ?? "#2B2118";
         ctx.fillRect(sx + halfW - 1.5, sy, 3, sh);
       }
 
@@ -237,5 +237,105 @@ export async function composeStrip(
   ctx.filter = "none";
   ctx.drawImage(overlayImg, 0, 0, canvas.width, canvas.height);
 
+  // Tampilkan Nama & Kota dinamis sesuai karakter masing-masing template
+  const hName = (config.hostName.trim() || "Aku").toUpperCase();
+  const gName = (config.guestName.trim() || "Kamu").toUpperCase();
+  const hCity = (config.hostCity.trim() || "Jakarta").toUpperCase();
+  const gCity = (config.guestCity.trim() || "Bandung").toUpperCase();
+
+  if (template.id === "ldr-air") {
+    const navy = "#033276";
+    const paperBg = "#EAF2FA";
+
+    // Ganti teks "PHOTO BOOTH" di bawah label "NAME" dengan nama masing-masing
+    ctx.fillStyle = navy;
+    ctx.fillRect(24, 214, 128, 66);
+    ctx.fillRect(690, 214, 128, 66);
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.font = '700 23px "Space Mono", ui-monospace, monospace';
+    drawFittedText(ctx, hName, 28, 224, 120);
+    drawFittedText(ctx, gName, 694, 224, 120);
+
+    // Ganti teks "LARANA ✈ BORCELLE" di atas barcode dengan rute kota pasangan
+    const routeText = `${hCity}  ✈  ${gCity}`;
+    ctx.fillStyle = paperBg;
+    ctx.fillRect(110, 1858, 450, 38);
+    ctx.fillRect(776, 1858, 450, 38);
+
+    ctx.fillStyle = navy;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = '600 21px "Plus Jakarta Sans", system-ui, sans-serif';
+    drawFittedCenteredText(ctx, routeText, 335, 1877, 430);
+    drawFittedCenteredText(ctx, routeText, 1001, 1877, 430);
+  } else if (template.id === "theater-show") {
+    // Theater Show: tampilkan nama & kota di pita krem antara foto ke-4 dan logo LDRstudio.
+    ctx.fillStyle = "#FFF5EC";
+    ctx.fillRect(108, 1698, 582, 42);
+
+    const caption = `${hName} & ${gName}  ★  ${hCity} · ${gCity}`;
+    ctx.fillStyle = "#5B1214";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = '600 21px "Fraunces", Georgia, serif';
+    drawFittedCenteredText(ctx, caption, 399, 1719, 558);
+  } else if (template.id === "airmail") {
+    // Air Mail: tampilkan nama & kota di bagian bawah kanan (sebelah stempel vintage)
+    ctx.fillStyle = "#1D3C6A";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = '700 26px "Plus Jakarta Sans", system-ui, sans-serif';
+    drawFittedCenteredText(ctx, `${hName} & ${gName}`, 685, 1790, 390);
+    ctx.fillStyle = "#B83037";
+    ctx.font = '600 20px "Space Mono", ui-monospace, monospace';
+    drawFittedCenteredText(ctx, `${hCity} ✈ ${gCity}`, 685, 1826, 390);
+  } else if (template.id === "spiderman") {
+    // Spider-Man: label nama & kota di bawah foto ke-3, di atas kepala Spider-Man
+    ctx.fillStyle = "#FFFFFF";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
+    drawFittedCenteredText(
+      ctx,
+      `${hName} & ${gName}  ·  ${hCity} - ${gCity}`,
+      562,
+      1654,
+      610
+    );
+  } else if (template.id === "polaroid-film") {
+    // Polaroid Film: label nama & kota di bagian bawah kanan bawah kamera (area gelap rapi)
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = '700 22px "Space Mono", ui-monospace, monospace';
+    drawFittedCenteredText(ctx, `${hName} & ${gName}`, 562, 1938, 600);
+    ctx.font = '400 16px "Space Mono", ui-monospace, monospace';
+    ctx.fillStyle = "rgba(255,255,255,0.78)";
+    drawFittedCenteredText(ctx, `${hCity} · ${gCity}`, 562, 1966, 600);
+  }
+
   return canvas.toDataURL("image/png", 0.96);
+}
+
+function drawFittedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number
+) {
+  ctx.fillText(text, x, y, maxWidth);
+}
+
+function drawFittedCenteredText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  y: number,
+  maxWidth: number
+) {
+  ctx.fillText(text, centerX, y, maxWidth);
 }

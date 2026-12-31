@@ -38,6 +38,7 @@ export interface StripTemplateDef {
    * "stacked": tiap slot berisi host+guest (split kiri-kanan atau single frame hapus background).
    */
   slotMode: "dual-column" | "stacked";
+  dividerColor?: string;
   leftSlots?: TemplateSlot[];
   rightSlots?: TemplateSlot[];
   slots?: TemplateSlot[];
@@ -48,7 +49,7 @@ export const STRIP_LAYOUTS: StripTemplateDef[] = [
     id: "ldr-air",
     label: "LDR Air",
     shots: 3,
-    desc: "Boarding pass · 3 foto berdua",
+    desc: "Boarding pass · 3 foto",
     overlaySrc: "/templates/ldr-air.png",
     width: 1333,
     height: 2000,
@@ -73,11 +74,61 @@ export const STRIP_LAYOUTS: StripTemplateDef[] = [
     width: 788,
     height: 2000,
     slotMode: "stacked",
+    dividerColor: "#5B1214",
     slots: [
       { x: 117, y: 354, w: 563, h: 310 },
       { x: 117, y: 688, w: 563, h: 309 },
       { x: 117, y: 1023, w: 563, h: 309 },
       { x: 117, y: 1358, w: 563, h: 306 },
+    ],
+  },
+  {
+    id: "spiderman",
+    label: "Spider-Man",
+    shots: 3,
+    desc: "Brand New Day · 3 foto",
+    overlaySrc: "/templates/spiderman.png",
+    width: 1125,
+    height: 2000,
+    slotMode: "stacked",
+    dividerColor: "#6B0F1A",
+    slots: [
+      { x: 250, y: 104, w: 609, h: 475 },
+      { x: 252, y: 625, w: 609, h: 473 },
+      { x: 254, y: 1148, w: 609, h: 474 },
+    ],
+  },
+  {
+    id: "airmail",
+    label: "Air Mail",
+    shots: 3,
+    desc: "Vintage stamp · 3 foto",
+    overlaySrc: "/templates/airmail.png",
+    width: 1125,
+    height: 2000,
+    slotMode: "stacked",
+    dividerColor: "#1D3C6A",
+    slots: [
+      { x: 255, y: 124, w: 608, h: 424 },
+      { x: 257, y: 611, w: 607, h: 403 },
+      { x: 258, y: 1076, w: 608, h: 389 },
+    ],
+  },
+  {
+    id: "polaroid-film",
+    label: "Polaroid Film",
+    shots: 4,
+    desc: "Kamera OneStep · 4 foto",
+    overlaySrc: "/templates/polaroid-film.png",
+    width: 1125,
+    height: 2000,
+    slotMode: "stacked",
+    dividerColor: "#221D1A",
+    slots: [
+      { x: 377, y: 648, w: 366, h: 267 },
+      { x: 378, y: 970, w: 365, h: 267 },
+      { x: 378, y: 1293, w: 365, h: 263 },
+      { x: 377, y: 1618, w: 366, h: 260 },
     ],
   },
 ];

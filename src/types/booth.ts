@@ -1,4 +1,9 @@
-export type StripLayout = "ldr-air" | "theater-show";
+export type StripLayout =
+  | "ldr-air"
+  | "theater-show"
+  | "spiderman"
+  | "airmail"
+  | "polaroid-film";
 export type FrameMode = "split" | "single";
 export type BackdropPreset =
   | "cream"
