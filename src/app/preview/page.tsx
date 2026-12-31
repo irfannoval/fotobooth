@@ -36,23 +36,23 @@ export default function PreviewPage() {
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e6dbd0] bg-[#fffdf9] text-[#2b2118] hover:bg-[#f2ebe1] transition"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-white/85 hover:bg-white text-[#2d211c] shadow-sm transition"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div>
-              <h1 className="font-display text-xl sm:text-2xl font-semibold text-[#2b2118]">
-                Preview Hasil Strip
+              <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#2d211c]">
+                Studio Preview
               </h1>
-              <p className="text-xs text-[#766658]">
-                Contoh render asli dengan template LDR Air & Theater Show.
+              <p className="text-xs text-[#78665e]">
+                Cobain semua 5 template, filter, dan nama/kota kalian langsung di sini.
               </p>
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f9e8e3] px-3 py-1 text-xs font-semibold text-[#c55840]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-bold text-[#e0573d] shadow-sm">
             <Sparkles className="w-3.5 h-3.5" />
-            Data Contoh
+            5 Template Siap Pakai
           </span>
         </header>
 

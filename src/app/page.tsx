@@ -1,8 +1,17 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Camera, Heart, Lock, Sparkles, Users } from "lucide-react";
+import {
+  ArrowRight,
+  Camera,
+  Heart,
+  Lock,
+  Sparkles,
+  Ticket,
+  Users,
+} from "lucide-react";
 
 function generateRoomId(): string {
   const chars = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -39,41 +48,72 @@ export default function HomePage() {
   };
 
   return (
-    <main className="min-h-dvh flex flex-col justify-between px-5 py-8 sm:py-12">
-      <div className="mx-auto w-full max-w-5xl">
-        {/* Top bar */}
-        <header className="flex items-center justify-between mb-12 sm:mb-16">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#d96b52] text-white shadow-sm">
-              <Camera className="w-4 h-4" />
+    <main className="min-h-dvh flex flex-col justify-between px-5 py-6 sm:py-10 overflow-x-clip">
+      <div className="mx-auto w-full max-w-6xl">
+        {/* Header ringan & santai */}
+        <header className="flex items-center justify-between mb-10 sm:mb-14">
+          <Link href="/" className="group flex items-center gap-2.5">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[#f47358] to-[#e44e34] text-white shadow-[0_8px_20px_-6px_rgba(232,85,58,0.55)] group-hover:rotate-[-6deg] transition-transform">
+              <Camera className="w-5 h-5" />
             </span>
-            <span className="font-display text-lg font-semibold tracking-tight text-[#2b2118]">
-              Fotobooth LDR
+            <div className="leading-tight">
+              <span className="font-display text-xl font-semibold tracking-tight text-[#2d211c] block">
+                Fotobooth LDR
+              </span>
+              <span className="text-[10px] font-medium tracking-wider uppercase text-[#8a756b]">
+                virtual photo strip
+              </span>
+            </div>
+          </Link>
+
+          <div className="flex items-center gap-2">
+            <Link
+              href="/preview"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white/80 hover:bg-white px-4 py-2 text-xs font-semibold text-[#2d211c] shadow-sm transition"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#f06449]" />
+              Coba Template
+            </Link>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e6f7ef] px-3.5 py-2 text-xs font-semibold text-[#237a57]">
+              <Lock className="w-3.5 h-3.5" />
+              Privat · Tanpa Login
             </span>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6dbd0] bg-[#fffdf9] px-3 py-1 text-xs font-medium text-[#766658]">
-            <Lock className="w-3 h-3 text-[#4d7c66]" />
-            Privat · Tanpa Akun
-          </span>
         </header>
 
         {/* Hero */}
-        <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#f9e8e3] px-3.5 py-1.5 text-xs font-semibold text-[#c55840]">
-              <Heart className="w-3.5 h-3.5 fill-current" />
-              Untuk dua orang yang berjauhan
+        <div className="grid lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+          {/* Left copy */}
+          <div className="lg:col-span-6 space-y-6">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/90 px-4 py-1.5 text-xs font-semibold text-[#e0573d] shadow-[0_6px_18px_-8px_rgba(232,85,58,0.35)]">
+              <Heart className="w-3.5 h-3.5 fill-[#f06449] text-[#f06449]" />
+              Beda kota, tetap satu strip foto
             </div>
 
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-[56px] font-semibold leading-[1.08] tracking-tight text-[#2b2118]">
-              Foto bareng,{" "}
-              <span className="italic text-[#d96b52]">walau beda kota.</span>
+            <h1 className="font-display text-[44px] sm:text-6xl font-semibold leading-[1.04] tracking-tight text-[#2d211c]">
+              Jepret bareng,{" "}
+              <span className="relative inline-block italic text-[#e8553a]">
+                rasanya dekat.
+                <svg
+                  className="absolute -bottom-2 left-0 w-full h-3 text-[#ffd466]"
+                  viewBox="0 0 220 12"
+                  fill="none"
+                  preserveAspectRatio="none"
+                >
+                  <path
+                    d="M2 9.5C58 2.5 162 2.5 218 8.5"
+                    stroke="currentColor"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
             </h1>
 
-            <p className="text-base sm:text-lg text-[#766658] leading-relaxed max-w-xl">
-              Buka satu room, kirim link ke pasanganmu, dan jepret bersamaan
-              dari HP masing-masing. Hasilnya langsung jadi satu strip foto yang
-              sama — tanpa login, tanpa simpan foto di server.
+            <p className="text-base sm:text-lg text-[#78665e] leading-relaxed max-w-lg">
+              Buka satu room, kirim linknya ke dia, lalu pose bareng langsung
+              dari kamera HP. Pilih template gemas — hasilnya langsung jadi dan
+              tidak disimpan di server!
             </p>
 
             {/* Primary CTA */}
@@ -82,119 +122,118 @@ export default function HomePage() {
                 type="button"
                 onClick={handleCreateRoom}
                 disabled={creating}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#d96b52] hover:bg-[#c55840] px-7 py-3.5 text-sm sm:text-base font-semibold text-white shadow-[0_10px_24px_-8px_rgba(217,107,82,0.55)] transition disabled:opacity-60"
+                className="pill-btn-primary inline-flex items-center justify-center gap-2.5 rounded-full px-8 py-4 text-base font-bold disabled:opacity-60 cursor-pointer"
               >
-                <Camera className="w-4 h-4" />
-                {creating ? "Membuat Room..." : "Buat Room"}
+                <Camera className="w-5 h-5" />
+                {creating ? "Menyiapkan room..." : "Buat Room Sekarang"}
                 <ArrowRight className="w-4 h-4" />
               </button>
-              <a
+
+              <Link
                 href="/preview"
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#e6dbd0] bg-[#fffdf9] hover:bg-[#f2ebe1] px-6 py-3.5 text-sm sm:text-base font-medium text-[#2b2118] transition"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-white/85 hover:bg-white px-6 py-4 text-sm sm:text-base font-semibold text-[#2d211c] shadow-[0_8px_24px_-12px_rgba(45,33,28,0.22)] hover:-translate-y-0.5 transition"
               >
-                <Sparkles className="w-4 h-4 text-[#d96b52]" />
-                Lihat Contoh Strip
-              </a>
+                <Ticket className="w-4 h-4 text-[#f06449]" />
+                Lihat 5 Template
+              </Link>
             </div>
 
-            {/* Join existing room */}
+            {/* Join box */}
             <form
               onSubmit={handleJoinRoom}
-              className="flex flex-col sm:flex-row gap-2 max-w-md pt-2"
+              className="soft-card flex items-center gap-2 rounded-full p-1.5 pl-4 max-w-md"
             >
               <input
                 type="text"
                 value={joinInput}
                 onChange={(e) => setJoinInput(e.target.value)}
-                placeholder="Atau tempel link / kode room pasangan..."
-                className="flex-1 rounded-full border border-[#e6dbd0] bg-[#fffdf9] px-4 py-2.5 text-sm text-[#2b2118] placeholder:text-[#a29385] focus:outline-none focus:border-[#d96b52]"
+                placeholder="Punya link / kode room dari dia?"
+                className="flex-1 min-w-0 bg-transparent py-2 text-sm text-[#2d211c] placeholder:text-[#a18f86] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={!joinInput.trim()}
-                className="rounded-full border border-[#e6dbd0] bg-[#fffdf9] hover:bg-[#f2ebe1] px-5 py-2.5 text-sm font-medium text-[#2b2118] transition disabled:opacity-45"
+                className="shrink-0 rounded-full bg-[#2d211c] hover:bg-[#43332c] px-5 py-2.5 text-xs font-bold text-white transition disabled:opacity-35 cursor-pointer"
               >
                 Gabung
               </button>
             </form>
 
-            {/* Mini highlights */}
-            <div className="grid grid-cols-3 gap-3 pt-4 border-t border-[#e6dbd0] max-w-lg">
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#2b2118]">
-                  <Users className="w-3.5 h-3.5 text-[#d96b52]" />
-                  Maks. 2 Orang
-                </div>
-                <p className="mt-0.5 text-[11px] text-[#766658]">
-                  Khusus kamu & dia
-                </p>
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#2b2118]">
-                  <Sparkles className="w-3.5 h-3.5 text-[#d96b52]" />
-                  Mode AI / Split
-                </div>
-                <p className="mt-0.5 text-[11px] text-[#766658]">
-                  Hapus latar di HP
-                </p>
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#2b2118]">
-                  <Lock className="w-3.5 h-3.5 text-[#4d7c66]" />
-                  P2P Privat
-                </div>
-                <p className="mt-0.5 text-[11px] text-[#766658]">
-                  Tanpa server galeri
-                </p>
-              </div>
+            {/* Playful badges */}
+            <div className="flex flex-wrap gap-2.5 pt-2">
+              <span className="inline-flex items-center gap-1.5 rounded-2xl bg-white/75 px-3.5 py-2 text-xs font-medium text-[#5c4b43] shadow-sm">
+                <Users className="w-3.5 h-3.5 text-[#f06449]" />
+                Khusus 2 orang
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-2xl bg-white/75 px-3.5 py-2 text-xs font-medium text-[#5c4b43] shadow-sm">
+                <Sparkles className="w-3.5 h-3.5 text-[#d98a16]" />
+                5 Template custom
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-2xl bg-white/75 px-3.5 py-2 text-xs font-medium text-[#5c4b43] shadow-sm">
+                <Lock className="w-3.5 h-3.5 text-[#2f9e72]" />
+                Foto langsung di HP
+              </span>
             </div>
           </div>
 
-          {/* Decorative photostrip mockup */}
-          <div className="lg:col-span-5 flex justify-center">
-            <div className="relative w-full max-w-[300px] rotate-2 rounded-[26px] border border-[#e6dbd0] bg-[#fffdf9] p-3.5 shadow-[0_24px_60px_-20px_rgba(43,33,24,0.28)]">
-              <div className="space-y-2.5">
-                {[
-                  { from: "#F7D9C4", to: "#E4A893", label: "Pose 1" },
-                  { from: "#D7E4DB", to: "#A5C4B0", label: "Pose 2" },
-                  { from: "#F4E4D4", to: "#D9C2AD", label: "Pose 3" },
-                ].map((frame) => (
-                  <div
-                    key={frame.label}
-                    className="grid grid-cols-2 gap-1 overflow-hidden rounded-[14px] h-[112px] p-0.5"
-                    style={{
-                      background: `linear-gradient(135deg, ${frame.from}, ${frame.to})`,
-                    }}
-                  >
-                    <div className="flex items-center justify-center rounded-l-[12px] bg-white/25 backdrop-blur-[1px]">
-                      <span className="h-10 w-10 rounded-full bg-white/55 border border-white/70" />
-                    </div>
-                    <div className="flex items-center justify-center rounded-r-[12px] bg-black/10 backdrop-blur-[1px]">
-                      <span className="h-10 w-10 rounded-full bg-white/55 border border-white/70" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="pt-4 pb-1 text-center space-y-1">
-                <div className="mx-auto h-1 w-8 rounded-full bg-[#d96b52]" />
-                <p className="font-display text-lg font-semibold text-[#2b2118] pt-1">
-                  Raka & Nisa
-                </p>
-                <p className="text-[10px] tracking-widest uppercase text-[#766658]">
-                  Jakarta · Bandung
-                </p>
-                <p className="font-mono-strip text-[9px] text-[#a29385]">
-                  31 DESEMBER 2026
-                </p>
-              </div>
+          {/* Right visual showcase: REAL fanned templates! */}
+          <div className="lg:col-span-6 relative flex items-center justify-center min-h-[380px] sm:min-h-[460px]">
+            {/* Ambient halo */}
+            <div className="absolute inset-0 m-auto h-[320px] w-[320px] rounded-full bg-gradient-to-tr from-[#ffd6c4]/60 via-[#fff1c9]/50 to-[#d4e6ff]/60 blur-3xl pointer-events-none" />
+
+            {/* Left strip: Theater Show */}
+            <Link
+              href="/preview"
+              className="animate-float-left relative z-10 -mr-10 sm:-mr-12 mt-10 w-[135px] sm:w-[165px] rounded-[20px] bg-white p-2 shadow-[0_22px_50px_-18px_rgba(45,33,28,0.34)] transition-transform duration-300 hover:scale-105 hover:z-30"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/templates/theater-show.png"
+                alt="Template Theater Show"
+                className="w-full h-auto rounded-[12px] bg-[#fff5ec]"
+              />
+            </Link>
+
+            {/* Center strip: LDR Air */}
+            <Link
+              href="/preview"
+              className="animate-float-center relative z-20 w-[185px] sm:w-[225px] rounded-[24px] bg-white p-2.5 shadow-[0_28px_64px_-20px_rgba(45,33,28,0.38)] transition-transform duration-300 hover:scale-105 hover:z-30"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/templates/ldr-air.png"
+                alt="Template LDR Air"
+                className="w-full h-auto rounded-[16px] bg-[#eaf2fa]"
+              />
+              <span className="absolute -top-3 -right-3 rounded-full bg-[#ffe28a] px-3 py-1 text-[11px] font-bold text-[#2d211c] shadow-md rotate-6">
+                Favorit!
+              </span>
+            </Link>
+
+            {/* Right strip: Spider-Man */}
+            <Link
+              href="/preview"
+              className="animate-float-right relative z-10 -ml-10 sm:-ml-12 mt-12 w-[135px] sm:w-[165px] rounded-[20px] bg-white p-2 shadow-[0_22px_50px_-18px_rgba(45,33,28,0.34)] transition-transform duration-300 hover:scale-105 hover:z-30"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/templates/spiderman.png"
+                alt="Template Spider-Man"
+                className="w-full h-auto rounded-[12px] bg-[#fff]"
+              />
+            </Link>
+
+            {/* Floating mini caption */}
+            <div className="absolute -bottom-2 sm:bottom-2 z-30 inline-flex items-center gap-1.5 rounded-full bg-[#2d211c] px-4 py-1.5 text-[11px] font-semibold text-white shadow-lg">
+              <span>+ Air Mail & Polaroid Film</span>
             </div>
           </div>
         </div>
       </div>
 
-      <footer className="mx-auto w-full max-w-5xl pt-12 text-center text-xs text-[#766658]">
-        Dibuat untuk momen kecil yang tetap dekat. Foto diproses langsung di
-        browser masing-masing perangkat.
+      <footer className="mx-auto w-full max-w-6xl pt-14 text-center text-xs text-[#8a756b]">
+        Dibuat buat momen kecil yang tetap dekat — semua foto diproses langsung
+        di perangkat kalian.
       </footer>
     </main>
   );

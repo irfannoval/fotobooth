@@ -181,17 +181,14 @@ export function CameraView({
   );
 
   return (
-    <div className="space-y-2.5">
-      <div
-        className="relative overflow-hidden rounded-[22px] p-2 shadow-[0_14px_38px_-14px_rgba(43,33,24,0.22)] border border-[#e6dbd0] transition-colors duration-300"
-        style={{ backgroundColor: config.frameColor }}
-      >
-        <div className="relative grid grid-cols-2 aspect-[4/3] sm:aspect-[16/10] gap-1.5 overflow-hidden rounded-[16px]">
+    <div className="space-y-3">
+      <div className="relative overflow-hidden rounded-[30px] bg-white/90 p-2.5 shadow-[0_24px_56px_-20px_rgba(45,33,28,0.26)]">
+        <div className="relative grid grid-cols-2 aspect-[4/3] sm:aspect-[16/10] gap-2 overflow-hidden rounded-[22px]">
           {/* Pembuat room selalu di kiri, pasangan di kanan */}
-          <div className="relative h-full w-full overflow-hidden rounded-l-[14px]">
+          <div className="relative h-full w-full overflow-hidden rounded-l-[20px]">
             {localIsLeft ? renderLocalPanel() : renderRemotePanel()}
           </div>
-          <div className="relative h-full w-full overflow-hidden rounded-r-[14px]">
+          <div className="relative h-full w-full overflow-hidden rounded-r-[20px]">
             {localIsLeft ? renderRemotePanel() : renderLocalPanel()}
           </div>
 
@@ -200,14 +197,14 @@ export function CameraView({
         </div>
       </div>
 
-      {config.mode === "single" && (
-        <div className="rounded-xl border border-[#e6dbd0] bg-[#fffdf9] px-3.5 py-2.5 text-xs text-[#766658] leading-relaxed">
-          <span className="font-semibold text-[#2b2118]">
-            Mode Satu Frame aktif:
+      {config.mode === "single" && config.layout !== "ldr-air" && (
+        <div className="soft-card rounded-2xl px-4 py-3 text-xs text-[#78665e] leading-relaxed">
+          <span className="font-bold text-[#2d211c]">
+            Mode Satu Frame AI aktif:
           </span>{" "}
           background akan dihapus otomatis setelah jepretan lalu digabung ke
-          latar <span className="font-medium">{backdrop.label}</span>. Pastikan
-          cahaya terang dan posisi bahu terlihat jelas.
+          latar <span className="font-semibold text-[#2d211c]">{backdrop.label}</span>.
+          Pastikan cahaya cukup terang dan posisi bahu terlihat jelas.
         </div>
       )}
     </div>

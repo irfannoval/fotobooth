@@ -410,22 +410,22 @@ function RoomContent() {
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e6dbd0] bg-[#fffdf9] text-[#2b2118] hover:bg-[#f2ebe1] transition"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-white/85 hover:bg-white text-[#2d211c] shadow-sm transition"
               title="Kembali"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="font-display text-lg font-semibold text-[#2b2118]">
+                <h1 className="font-display text-xl font-semibold text-[#2d211c]">
                   Room{" "}
-                  <span className="font-mono-strip text-sm text-[#d96b52]">
+                  <span className="font-mono-strip text-sm font-bold text-[#f06449]">
                     {roomId}
                   </span>
                 </h1>
                 {connectionBadge()}
               </div>
-              <p className="text-[11px] text-[#766658]">
+              <p className="text-[11px] text-[#78665e]">
                 {role === "host"
                   ? "Kamu pembuat room (posisi kiri)"
                   : "Kamu pasangan (posisi kanan)"}
@@ -438,16 +438,16 @@ function RoomContent() {
             <button
               type="button"
               onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#e6dbd0] bg-[#fffdf9] hover:bg-[#f2ebe1] px-3.5 py-2 text-xs font-semibold text-[#2b2118] transition"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/90 hover:bg-white px-4 py-2.5 text-xs font-bold text-[#2d211c] shadow-sm transition cursor-pointer"
             >
               {copied ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-[#4d7c66]" />
+                  <Check className="w-3.5 h-3.5 text-[#2f9e72]" />
                   Tersalin!
                 </>
               ) : (
                 <>
-                  <Copy className="w-3.5 h-3.5 text-[#d96b52]" />
+                  <Copy className="w-3.5 h-3.5 text-[#f06449]" />
                   Salin Link
                 </>
               )}

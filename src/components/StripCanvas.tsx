@@ -53,7 +53,7 @@ export function StripCanvas({
       .replace(/[^a-z0-9]+/g, "-");
     const link = document.createElement("a");
     link.href = stripUrl;
-    link.download = `fotobooth-ldr-${slug}.png`;
+    link.download = `fotobooth-ldr-${config.layout}-${slug}.png`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -83,12 +83,12 @@ export function StripCanvas({
   };
 
   return (
-    <div className="flex flex-col items-center gap-4">
-      <div className="relative w-full max-w-[380px] rounded-[24px] border border-[#e6dbd0] bg-[#fffdf9] p-3 shadow-[0_18px_46px_-18px_rgba(43,33,24,0.28)]">
+    <div className="flex flex-col items-center gap-5">
+      <div className="relative w-full max-w-[390px] rounded-[28px] bg-white p-3.5 shadow-[0_26px_60px_-20px_rgba(45,33,28,0.28)] transition-transform duration-300 hover:rotate-[0.6deg]">
         {rendering && !stripUrl ? (
-          <div className="flex aspect-[3/5] w-full flex-col items-center justify-center gap-3 text-[#766658]">
-            <Loader2 className="h-7 w-7 animate-spin text-[#d96b52]" />
-            <p className="text-sm font-medium">Menyusun strip foto...</p>
+          <div className="flex aspect-[3/5] w-full flex-col items-center justify-center gap-3 text-[#78665e]">
+            <Loader2 className="h-8 w-8 animate-spin text-[#f06449]" />
+            <p className="text-sm font-semibold">Meracik strip kalian...</p>
           </div>
         ) : error ? (
           <div className="flex aspect-[3/4] w-full items-center justify-center p-6 text-center text-sm text-[#c55840]">
@@ -96,16 +96,16 @@ export function StripCanvas({
           </div>
         ) : (
           stripUrl && (
-            <div className="relative">
+            <div className="relative overflow-hidden rounded-[18px]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={stripUrl}
                 alt="Hasil strip Fotobooth LDR"
-                className="w-full h-auto rounded-[16px] block"
+                className="w-full h-auto block"
               />
               {rendering && (
-                <div className="absolute inset-0 flex items-center justify-center rounded-[16px] bg-white/45 backdrop-blur-[1px]">
-                  <Loader2 className="h-6 w-6 animate-spin text-[#d96b52]" />
+                <div className="absolute inset-0 flex items-center justify-center bg-white/45 backdrop-blur-[2px]">
+                  <Loader2 className="h-7 w-7 animate-spin text-[#f06449]" />
                 </div>
               )}
             </div>
@@ -113,12 +113,12 @@ export function StripCanvas({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-2.5 w-full max-w-[380px]">
+      <div className="flex flex-wrap items-center justify-center gap-2.5 w-full max-w-[390px]">
         <button
           type="button"
           onClick={handleDownload}
           disabled={!stripUrl}
-          className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 rounded-full bg-[#d96b52] hover:bg-[#c55840] px-5 py-3 text-sm font-semibold text-white shadow-sm transition disabled:opacity-50"
+          className="pill-btn-primary flex-1 min-w-[145px] inline-flex items-center justify-center gap-2 rounded-full px-5 py-3.5 text-sm font-bold disabled:opacity-50 cursor-pointer"
         >
           <Download className="w-4 h-4" />
           Download
@@ -127,18 +127,18 @@ export function StripCanvas({
           type="button"
           onClick={handleShare}
           disabled={!stripUrl}
-          className="inline-flex items-center justify-center gap-2 rounded-full border border-[#e6dbd0] bg-[#fffdf9] hover:bg-[#f2ebe1] px-4 py-3 text-sm font-medium text-[#2b2118] transition disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2 rounded-full bg-white/90 hover:bg-white px-4 py-3.5 text-sm font-semibold text-[#2d211c] shadow-sm transition disabled:opacity-50 cursor-pointer"
         >
-          <Share2 className="w-4 h-4" />
+          <Share2 className="w-4 h-4 text-[#f06449]" />
           Bagikan
         </button>
         <button
           type="button"
           onClick={onRetake}
-          className="inline-flex items-center justify-center gap-2 rounded-full border border-[#e6dbd0] bg-[#fffdf9] hover:bg-[#f2ebe1] px-4 py-3 text-sm font-medium text-[#2b2118] transition"
+          className="inline-flex items-center justify-center gap-2 rounded-full bg-white/90 hover:bg-white px-4 py-3.5 text-sm font-semibold text-[#2d211c] shadow-sm transition cursor-pointer"
         >
-          <RotateCcw className="w-4 h-4" />
-          Ulang Foto
+          <RotateCcw className="w-4 h-4 text-[#78665e]" />
+          Ulang
         </button>
       </div>
     </div>
