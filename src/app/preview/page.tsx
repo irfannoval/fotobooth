@@ -9,7 +9,7 @@ import { getSamplePhotos } from "@/lib/samplePhotos";
 import type { BoothConfig } from "@/types/booth";
 
 const PREVIEW_INITIAL_CONFIG: BoothConfig = {
-  layout: "strip-3",
+  layout: "ldr-air",
   mode: "split",
   backdrop: "sunset",
   frameColor: "#FAF6F0",
@@ -25,8 +25,8 @@ export default function PreviewPage() {
   const [config, setConfig] = useState<BoothConfig>(PREVIEW_INITIAL_CONFIG);
 
   const { hostPhotos, guestPhotos } = useMemo(
-    () => getSamplePhotos(config.mode === "single"),
-    [config.mode]
+    () => getSamplePhotos(config.mode === "single" && config.layout !== "ldr-air"),
+    [config.mode, config.layout]
   );
 
   return (
@@ -45,8 +45,7 @@ export default function PreviewPage() {
                 Preview Hasil Strip
               </h1>
               <p className="text-xs text-[#766658]">
-                Contoh render asli dari Canvas — coba ganti layout, mode, warna
-                frame, filter, dan teksnya.
+                Contoh render asli dengan template LDR Air & Theater Show.
               </p>
             </div>
           </div>

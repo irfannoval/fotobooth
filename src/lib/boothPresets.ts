@@ -6,7 +6,7 @@ import type {
 } from "@/types/booth";
 
 export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
-  layout: "strip-3",
+  layout: "ldr-air",
   mode: "split",
   backdrop: "sunset",
   frameColor: "#FAF6F0",
@@ -18,16 +18,68 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   showDate: true,
 };
 
-export const STRIP_LAYOUTS: {
+export interface TemplateSlot {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface StripTemplateDef {
   id: StripLayout;
   label: string;
   shots: number;
   desc: string;
-}[] = [
-  { id: "strip-3", label: "3 Foto", shots: 3, desc: "Strip klasik 3 frame" },
-  { id: "strip-4", label: "4 Foto", shots: 4, desc: "Strip panjang 4 frame" },
-  { id: "polaroid", label: "Polaroid", shots: 1, desc: "1 foto besar ikonik" },
-  { id: "grid-2x2", label: "Grid 2×2", shots: 4, desc: "Kotak 2×2 seimbang" },
+  overlaySrc: string;
+  width: number;
+  height: number;
+  /**
+   * "dual-column": kolom kiri penuh untuk host, kolom kanan penuh untuk guest (mis. LDR Air).
+   * "stacked": tiap slot berisi host+guest (split kiri-kanan atau single frame hapus background).
+   */
+  slotMode: "dual-column" | "stacked";
+  leftSlots?: TemplateSlot[];
+  rightSlots?: TemplateSlot[];
+  slots?: TemplateSlot[];
+}
+
+export const STRIP_LAYOUTS: StripTemplateDef[] = [
+  {
+    id: "ldr-air",
+    label: "LDR Air",
+    shots: 3,
+    desc: "Boarding pass · 3 foto berdua",
+    overlaySrc: "/templates/ldr-air.png",
+    width: 1333,
+    height: 2000,
+    slotMode: "dual-column",
+    leftSlots: [
+      { x: 62, y: 356, w: 542, h: 443 },
+      { x: 62, y: 868, w: 542, h: 442 },
+      { x: 62, y: 1379, w: 542, h: 443 },
+    ],
+    rightSlots: [
+      { x: 725, y: 356, w: 542, h: 443 },
+      { x: 725, y: 868, w: 542, h: 442 },
+      { x: 725, y: 1379, w: 542, h: 443 },
+    ],
+  },
+  {
+    id: "theater-show",
+    label: "Theater Show",
+    shots: 4,
+    desc: "Tiket maroon · 4 foto",
+    overlaySrc: "/templates/theater-show.png",
+    width: 788,
+    height: 2000,
+    slotMode: "stacked",
+    slots: [
+      { x: 117, y: 354, w: 563, h: 310 },
+      { x: 117, y: 688, w: 563, h: 309 },
+      { x: 117, y: 1023, w: 563, h: 309 },
+      { x: 117, y: 1358, w: 563, h: 306 },
+    ],
+  },
 ];
 
 export const BACKDROP_PRESETS: {
@@ -74,19 +126,6 @@ export const BACKDROP_PRESETS: {
   },
 ];
 
-export const FRAME_COLOR_PRESETS: {
-  hex: string;
-  label: string;
-  isDark: boolean;
-}[] = [
-  { hex: "#FAF6F0", label: "Krem", isDark: false },
-  { hex: "#FFFFFF", label: "Putih", isDark: false },
-  { hex: "#2B2118", label: "Espresso", isDark: true },
-  { hex: "#F2CFC4", label: "Peach", isDark: false },
-  { hex: "#D7E4DB", label: "Sage", isDark: false },
-  { hex: "#CBD8E6", label: "Langit", isDark: false },
-];
-
 export const FILTER_PRESETS: {
   id: FilterPreset;
   label: string;
@@ -122,8 +161,12 @@ export const POSE_PROMPTS = [
   "Bikin gaya kocak bareng 😄",
 ];
 
+export function getTemplateDef(layout: StripLayout): StripTemplateDef {
+  return STRIP_LAYOUTS.find((l) => l.id === layout) ?? STRIP_LAYOUTS[0];
+}
+
 export function getShotsCount(layout: StripLayout): number {
-  return STRIP_LAYOUTS.find((l) => l.id === layout)?.shots ?? 3;
+  return getTemplateDef(layout).shots;
 }
 
 export function getFilterCss(filter: FilterPreset): string {
