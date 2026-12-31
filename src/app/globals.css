@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+:root {
+  --bg-cream: #faf6f0;
+  --bg-card: #fffdf9;
+  --bg-subtle: #f2ebe1;
+  --text-main: #2b2118;
+  --text-muted: #766658;
+  --border-soft: #e6dbd0;
+  --accent: #d96b52;
+  --accent-hover: #c55840;
+  --accent-soft: #f9e8e3;
+  --sage: #4d7c66;
+  --sage-soft: #e4efe9;
+}
+
+html,
+body {
+  background-color: var(--bg-cream);
+  color: var(--text-main);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  min-height: 100dvh;
+  background-image:
+    radial-gradient(circle at 15% 10%, rgba(217, 107, 82, 0.08), transparent 38%),
+    radial-gradient(circle at 85% 90%, rgba(77, 124, 102, 0.08), transparent 40%);
+}
+
+.font-display {
+  font-family: var(--font-display), Georgia, serif;
+}
+
+.font-mono-strip {
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+@keyframes flashOut {
+  0% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-flash {
+  animation: flashOut 360ms ease-out forwards;
+}
+
+@keyframes popIn {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-pop-in {
+  animation: popIn 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
