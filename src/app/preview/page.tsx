@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { StripCanvas } from "@/components/StripCanvas";
 import { TemplatePicker } from "@/components/TemplatePicker";
 import { getSamplePhotos } from "@/lib/samplePhotos";
@@ -32,27 +32,26 @@ export default function PreviewPage() {
   return (
     <main className="min-h-dvh px-4 py-6 sm:py-9">
       <div className="mx-auto max-w-5xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-3">
+        <header className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-[#e6e1d9]">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-white/85 hover:bg-white text-[#2d211c] shadow-sm transition"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e6e1d9] bg-white hover:border-[#171513] text-[#171513] transition"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div>
-              <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#2d211c]">
-                Studio Preview
+              <h1 className="font-display text-2xl font-medium tracking-tight text-[#171513]">
+                Preview Template
               </h1>
-              <p className="text-xs text-[#78665e]">
-                Cobain semua 5 template, filter, dan nama/kota kalian langsung di sini.
+              <p className="text-xs text-[#6e6860]">
+                Pilih template, filter, serta nama & kota untuk melihat hasil akhir.
               </p>
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-bold text-[#e0573d] shadow-sm">
-            <Sparkles className="w-3.5 h-3.5" />
-            5 Template Siap Pakai
+          <span className="font-mono-strip text-[11px] uppercase tracking-[0.14em] text-[#6e6860]">
+            5 Template
           </span>
         </header>
 

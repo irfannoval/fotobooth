@@ -1,23 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  --bg-base: #fff9f5;
-  --bg-surface: rgba(255, 255, 255, 0.84);
-  --text-main: #2d211c;
-  --text-muted: #78665e;
-  --accent: #f06449;
-  --accent-hover: #dc4f34;
-  --accent-soft: #ffece7;
-  --mint: #2f9e72;
-  --mint-soft: #e6f7ef;
-  --butter: #ffe7a3;
-  --sky: #dcecff;
+  --bg: #f7f5f2;
+  --surface: #ffffff;
+  --surface-subtle: #f1eee9;
+  --ink: #171513;
+  --ink-muted: #6e6860;
+  --line: #e6e1d9;
+  --accent: #b84a32;
 }
 
 html,
 body {
-  background-color: var(--bg-base);
-  color: var(--text-main);
+  background-color: var(--bg);
+  color: var(--ink);
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -25,14 +21,7 @@ body {
 
 body {
   min-height: 100dvh;
-  background-color: #fff8f3;
-  background-image:
-    radial-gradient(circle at 12% 8%, rgba(255, 198, 179, 0.42), transparent 36%),
-    radial-gradient(circle at 88% 12%, rgba(212, 232, 255, 0.5), transparent 38%),
-    radial-gradient(circle at 75% 88%, rgba(255, 234, 178, 0.45), transparent 40%),
-    radial-gradient(circle at 20% 85%, rgba(246, 214, 224, 0.35), transparent 36%),
-    radial-gradient(rgba(120, 96, 82, 0.11) 1.1px, transparent 1.1px);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+  background-color: #f7f5f2;
 }
 
 .font-display {
@@ -43,85 +32,28 @@ body {
   font-family: var(--font-mono), ui-monospace, monospace;
 }
 
-.soft-card {
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow:
-    0 18px 46px -20px rgba(74, 42, 28, 0.16),
-    0 2px 10px -2px rgba(74, 42, 28, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  border: 1.5px solid rgba(255, 255, 255, 0.95);
+.editorial-panel {
+  background: #ffffff;
+  border: 1px solid #e6e1d9;
 }
 
-.pill-btn-primary {
-  background: linear-gradient(135deg, #f47358 0%, #e8553a 100%);
-  color: #ffffff;
-  box-shadow:
-    0 12px 26px -8px rgba(232, 85, 58, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 180ms ease,
-    filter 180ms ease;
+.btn-ink {
+  background-color: #171513;
+  color: #f7f5f2;
+  transition: background-color 160ms ease, transform 160ms ease;
 }
 
-.pill-btn-primary:hover:not(:disabled) {
-  transform: translateY(-2px);
-  filter: brightness(1.03);
-  box-shadow:
-    0 16px 32px -10px rgba(232, 85, 58, 0.62),
-    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+.btn-ink:hover:not(:disabled) {
+  background-color: #2f2b27;
 }
 
-.pill-btn-primary:active:not(:disabled) {
-  transform: translateY(0) scale(0.97);
-}
-
-@keyframes floatSlow {
-  0%,
-  100% {
-    transform: translateY(0px) rotate(-6deg);
-  }
-  50% {
-    transform: translateY(-10px) rotate(-4.5deg);
-  }
-}
-
-@keyframes floatCenter {
-  0%,
-  100% {
-    transform: translateY(0px) rotate(1.5deg);
-  }
-  50% {
-    transform: translateY(-12px) rotate(0deg);
-  }
-}
-
-@keyframes floatRight {
-  0%,
-  100% {
-    transform: translateY(0px) rotate(8deg);
-  }
-  50% {
-    transform: translateY(-8px) rotate(6deg);
-  }
-}
-
-.animate-float-left {
-  animation: floatSlow 6.5s ease-in-out infinite;
-}
-
-.animate-float-center {
-  animation: floatCenter 5.8s ease-in-out infinite;
-}
-
-.animate-float-right {
-  animation: floatRight 7.2s ease-in-out infinite;
+.btn-ink:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 @keyframes flashOut {
   0% {
-    opacity: 0.96;
+    opacity: 0.94;
   }
   100% {
     opacity: 0;
@@ -129,17 +61,13 @@ body {
 }
 
 .animate-flash {
-  animation: flashOut 360ms ease-out forwards;
+  animation: flashOut 340ms ease-out forwards;
 }
 
 @keyframes popIn {
   0% {
-    transform: scale(0.68);
+    transform: scale(0.82);
     opacity: 0;
-  }
-  65% {
-    transform: scale(1.08);
-    opacity: 1;
   }
   100% {
     transform: scale(1);
@@ -148,5 +76,5 @@ body {
 }
 
 .animate-pop-in {
-  animation: popIn 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: popIn 200ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { Layers, Sparkles, Type, Users } from "lucide-react";
 import {
   BACKDROP_PRESETS,
   FILTER_PRESETS,
@@ -33,22 +32,19 @@ export function TemplatePicker({
   const isDualColumn = config.layout === "ldr-air";
 
   return (
-    <div className="soft-card rounded-[28px] p-5 sm:p-6 space-y-6">
-      {/* Pilihan Template */}
+    <div className="editorial-panel rounded-2xl p-5 sm:p-6 space-y-6">
+      {/* Template */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#2d211c]">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#ffece7] text-[#f06449]">
-              <Layers className="w-3.5 h-3.5" />
-            </span>
-            Pilih Template
-          </div>
-          <span className="text-[11px] font-medium text-[#8a756b]">
-            {STRIP_LAYOUTS.length} pilihan
+        <div className="flex items-center justify-between border-b border-[#e6e1d9] pb-2">
+          <span className="font-mono-strip text-[11px] uppercase tracking-[0.16em] text-[#171513]">
+            01 · Template
+          </span>
+          <span className="font-mono-strip text-[10px] text-[#6e6860]">
+            {STRIP_LAYOUTS.length} PILIHAN
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {STRIP_LAYOUTS.map((layout) => {
             const active = config.layout === layout.id;
             return (
@@ -57,26 +53,26 @@ export function TemplatePicker({
                 type="button"
                 disabled={disabled}
                 onClick={() => update("layout", layout.id)}
-                className={`group flex flex-col items-center gap-2 rounded-2xl p-2.5 text-center transition-all duration-200 cursor-pointer ${
+                className={`group flex flex-col items-center gap-2 rounded-xl border p-2 text-center transition cursor-pointer ${
                   active
-                    ? "bg-[#ffece7] ring-2 ring-[#f06449] shadow-[0_10px_24px_-12px_rgba(240,100,73,0.45)] -translate-y-0.5"
-                    : "bg-white/75 hover:bg-white hover:-translate-y-0.5 shadow-sm"
+                    ? "border-[#171513] bg-[#f7f5f2]"
+                    : "border-[#e6e1d9] bg-white hover:border-[#b9b2a8]"
                 } disabled:opacity-50`}
               >
-                <div className="relative flex h-28 w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-[#fffaf6] to-[#f4ece6] p-1.5">
+                <div className="flex h-28 w-full items-center justify-center overflow-hidden rounded-lg bg-[#f7f5f2] p-1.5">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={layout.overlaySrc}
                     alt={layout.label}
-                    className="h-full w-auto object-contain transition-transform duration-200 group-hover:scale-105 drop-shadow-sm"
+                    className="h-full w-auto object-contain transition-transform duration-200 group-hover:scale-[1.03]"
                   />
                 </div>
-                <div className="space-y-0.5">
-                  <div className="text-xs font-bold text-[#2d211c]">
+                <div className="w-full px-1">
+                  <div className="text-xs font-semibold text-[#171513] truncate">
                     {layout.label}
                   </div>
-                  <div className="text-[10px] text-[#8a756b]">
-                    {layout.shots} foto
+                  <div className="font-mono-strip text-[10px] text-[#6e6860]">
+                    {layout.shots} FOTO
                   </div>
                 </div>
               </button>
@@ -85,77 +81,55 @@ export function TemplatePicker({
         </div>
       </section>
 
-      {/* Frame Mode */}
+      {/* Mode Foto */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#2d211c]">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#e6f7ef] text-[#2f9e72]">
-              <Users className="w-3.5 h-3.5" />
-            </span>
-            Mode Foto
-          </div>
+        <div className="flex items-center justify-between border-b border-[#e6e1d9] pb-2">
+          <span className="font-mono-strip text-[11px] uppercase tracking-[0.16em] text-[#171513]">
+            02 · Mode
+          </span>
           {isDualColumn && (
-            <span className="rounded-full bg-[#eaf2fa] px-2.5 py-0.5 text-[10px] font-semibold text-[#1e4c8a]">
-              Otomatis kiri & kanan
+            <span className="text-[11px] text-[#6e6860]">
+              Otomatis 2 kolom
             </span>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 rounded-xl bg-[#f1eee9] p-1 gap-1">
           <button
             type="button"
             disabled={disabled || isDualColumn}
             onClick={() => update("mode", "split")}
-            className={`rounded-2xl px-4 py-3 text-left transition-all cursor-pointer ${
+            className={`rounded-lg px-3 py-2 text-xs font-medium transition cursor-pointer ${
               config.mode === "split" || isDualColumn
-                ? "bg-[#2d211c] text-white shadow-md"
-                : "bg-white/75 text-[#2d211c] hover:bg-white shadow-sm"
-            } disabled:opacity-65`}
+                ? "bg-[#171513] text-white"
+                : "text-[#6e6860] hover:text-[#171513]"
+            } disabled:opacity-70`}
           >
-            <div className="text-xs font-bold">Split Kiri-Kanan</div>
-            <div
-              className={`text-[11px] ${
-                config.mode === "split" || isDualColumn
-                  ? "text-white/75"
-                  : "text-[#8a756b]"
-              }`}
-            >
-              Cepat & rapi
-            </div>
+            Split Kiri-Kanan
           </button>
 
           <button
             type="button"
             disabled={disabled || isDualColumn}
             onClick={() => update("mode", "single")}
-            className={`rounded-2xl px-4 py-3 text-left transition-all cursor-pointer ${
+            className={`rounded-lg px-3 py-2 text-xs font-medium transition cursor-pointer ${
               config.mode === "single" && !isDualColumn
-                ? "bg-[#2d211c] text-white shadow-md"
-                : "bg-white/75 text-[#2d211c] hover:bg-white shadow-sm"
-            } disabled:opacity-65`}
+                ? "bg-[#171513] text-white"
+                : "text-[#6e6860] hover:text-[#171513]"
+            } disabled:opacity-70`}
           >
-            <div className="text-xs font-bold">Satu Frame AI</div>
-            <div
-              className={`text-[11px] ${
-                config.mode === "single" && !isDualColumn
-                  ? "text-white/75"
-                  : "text-[#8a756b]"
-              }`}
-            >
-              Hapus background
-            </div>
+            Satu Frame AI
           </button>
         </div>
       </section>
 
-      {/* Backdrop (mode Satu Frame) */}
+      {/* Latar Belakang (khusus mode Satu Frame) */}
       {!isDualColumn && config.mode === "single" && (
         <section className="space-y-3">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#2d211c]">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#fff2cc] text-[#c4820e]">
-              <Sparkles className="w-3.5 h-3.5" />
+          <div className="border-b border-[#e6e1d9] pb-2">
+            <span className="font-mono-strip text-[11px] uppercase tracking-[0.16em] text-[#171513]">
+              Latar
             </span>
-            Latar Belakang
           </div>
           <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
             {BACKDROP_PRESETS.map((bg) => {
@@ -166,21 +140,19 @@ export function TemplatePicker({
                   type="button"
                   disabled={disabled}
                   onClick={() => update("backdrop", bg.id)}
-                  className={`flex flex-col items-center gap-1.5 rounded-2xl p-1.5 transition cursor-pointer ${
-                    active
-                      ? "bg-[#ffece7] ring-2 ring-[#f06449]"
-                      : "bg-white/75 hover:bg-white"
+                  className={`flex flex-col items-center gap-1.5 rounded-lg border p-1 transition cursor-pointer ${
+                    active ? "border-[#171513]" : "border-[#e6e1d9]"
                   } disabled:opacity-50`}
                 >
                   <span
-                    className="h-7 w-full rounded-xl"
+                    className="h-6 w-full rounded"
                     style={{
                       background: `linear-gradient(135deg, ${bg.colors[0]}, ${
                         bg.colors[1]
                       }${bg.colors[2] ? `, ${bg.colors[2]}` : ""})`,
                     }}
                   />
-                  <span className="text-[10px] font-semibold text-[#2d211c] truncate w-full text-center">
+                  <span className="text-[10px] text-[#171513] truncate w-full text-center">
                     {bg.label}
                   </span>
                 </button>
@@ -192,13 +164,12 @@ export function TemplatePicker({
 
       {/* Filter Warna */}
       <section className="space-y-3">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#2d211c]">
-          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#eef2ff] text-[#5c6bc0]">
-            <Sparkles className="w-3.5 h-3.5" />
+        <div className="border-b border-[#e6e1d9] pb-2">
+          <span className="font-mono-strip text-[11px] uppercase tracking-[0.16em] text-[#171513]">
+            03 · Filter
           </span>
-          Filter Warna
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {FILTER_PRESETS.map((f) => {
             const active = config.filter === f.id;
             return (
@@ -207,10 +178,10 @@ export function TemplatePicker({
                 type="button"
                 disabled={disabled}
                 onClick={() => update("filter", f.id)}
-                className={`rounded-full px-4 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
                   active
-                    ? "bg-[#f06449] text-white shadow-[0_8px_18px_-6px_rgba(240,100,73,0.55)]"
-                    : "bg-white/80 text-[#5c4b43] hover:bg-white shadow-sm"
+                    ? "border-[#171513] bg-[#171513] text-white"
+                    : "border-[#e6e1d9] bg-white text-[#6e6860] hover:border-[#b9b2a8] hover:text-[#171513]"
                 } disabled:opacity-50`}
               >
                 {f.label}
@@ -222,22 +193,19 @@ export function TemplatePicker({
 
       {/* Nama & Kota */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#2d211c]">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#ffe7f0] text-[#d64e7e]">
-              <Type className="w-3.5 h-3.5" />
-            </span>
-            Nama & Kota
-          </div>
-          <span className="text-[11px] text-[#8a756b]">
-            Otomatis tercetak di tiket
+        <div className="flex items-center justify-between border-b border-[#e6e1d9] pb-2">
+          <span className="font-mono-strip text-[11px] uppercase tracking-[0.16em] text-[#171513]">
+            04 · Nama & Kota
+          </span>
+          <span className="text-[11px] text-[#6e6860]">
+            Tercetak di strip
           </span>
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-3">
-          <div className="space-y-2 rounded-2xl bg-white/70 p-3 shadow-sm">
-            <div className="text-[11px] font-bold text-[#8a756b]">
-              Kiri {role === "host" ? "· Kamu" : "· Pembuat room"}
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <div className="font-mono-strip text-[10px] uppercase tracking-[0.14em] text-[#6e6860]">
+              Kiri {role === "host" ? "· Kamu" : "· Host"}
             </div>
             <div className="grid grid-cols-2 gap-2">
               <input
@@ -247,7 +215,7 @@ export function TemplatePicker({
                 value={config.hostName}
                 onChange={(e) => update("hostName", e.target.value)}
                 placeholder="Nama"
-                className="w-full rounded-xl bg-[#fff8f3] px-3 py-2 text-xs font-medium text-[#2d211c] focus:outline-none focus:ring-2 focus:ring-[#f06449]/40"
+                className="w-full border-b border-[#d8d2c8] bg-transparent py-1.5 text-sm text-[#171513] focus:outline-none focus:border-[#171513]"
               />
               <input
                 type="text"
@@ -256,13 +224,13 @@ export function TemplatePicker({
                 value={config.hostCity}
                 onChange={(e) => update("hostCity", e.target.value)}
                 placeholder="Kota"
-                className="w-full rounded-xl bg-[#fff8f3] px-3 py-2 text-xs font-medium text-[#2d211c] focus:outline-none focus:ring-2 focus:ring-[#f06449]/40"
+                className="w-full border-b border-[#d8d2c8] bg-transparent py-1.5 text-sm text-[#171513] focus:outline-none focus:border-[#171513]"
               />
             </div>
           </div>
 
-          <div className="space-y-2 rounded-2xl bg-white/70 p-3 shadow-sm">
-            <div className="text-[11px] font-bold text-[#8a756b]">
+          <div className="space-y-2">
+            <div className="font-mono-strip text-[10px] uppercase tracking-[0.14em] text-[#6e6860]">
               Kanan {role === "guest" ? "· Kamu" : "· Pasangan"}
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -273,7 +241,7 @@ export function TemplatePicker({
                 value={config.guestName}
                 onChange={(e) => update("guestName", e.target.value)}
                 placeholder="Nama"
-                className="w-full rounded-xl bg-[#fff8f3] px-3 py-2 text-xs font-medium text-[#2d211c] focus:outline-none focus:ring-2 focus:ring-[#f06449]/40"
+                className="w-full border-b border-[#d8d2c8] bg-transparent py-1.5 text-sm text-[#171513] focus:outline-none focus:border-[#171513]"
               />
               <input
                 type="text"
@@ -282,7 +250,7 @@ export function TemplatePicker({
                 value={config.guestCity}
                 onChange={(e) => update("guestCity", e.target.value)}
                 placeholder="Kota"
-                className="w-full rounded-xl bg-[#fff8f3] px-3 py-2 text-xs font-medium text-[#2d211c] focus:outline-none focus:ring-2 focus:ring-[#f06449]/40"
+                className="w-full border-b border-[#d8d2c8] bg-transparent py-1.5 text-sm text-[#171513] focus:outline-none focus:border-[#171513]"
               />
             </div>
           </div>

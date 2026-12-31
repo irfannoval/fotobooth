@@ -182,13 +182,13 @@ export function CameraView({
 
   return (
     <div className="space-y-3">
-      <div className="relative overflow-hidden rounded-[30px] bg-white/90 p-2.5 shadow-[0_24px_56px_-20px_rgba(45,33,28,0.26)]">
-        <div className="relative grid grid-cols-2 aspect-[4/3] sm:aspect-[16/10] gap-2 overflow-hidden rounded-[22px]">
+      <div className="relative overflow-hidden rounded-2xl bg-white p-2 border border-[#e6e1d9] shadow-[0_18px_46px_-26px_rgba(23,21,19,0.22)]">
+        <div className="relative grid grid-cols-2 aspect-[4/3] sm:aspect-[16/10] gap-1.5 overflow-hidden rounded-xl">
           {/* Pembuat room selalu di kiri, pasangan di kanan */}
-          <div className="relative h-full w-full overflow-hidden rounded-l-[20px]">
+          <div className="relative h-full w-full overflow-hidden rounded-l-lg">
             {localIsLeft ? renderLocalPanel() : renderRemotePanel()}
           </div>
-          <div className="relative h-full w-full overflow-hidden rounded-r-[20px]">
+          <div className="relative h-full w-full overflow-hidden rounded-r-lg">
             {localIsLeft ? renderRemotePanel() : renderLocalPanel()}
           </div>
 
@@ -198,13 +198,13 @@ export function CameraView({
       </div>
 
       {config.mode === "single" && config.layout !== "ldr-air" && (
-        <div className="soft-card rounded-2xl px-4 py-3 text-xs text-[#78665e] leading-relaxed">
-          <span className="font-bold text-[#2d211c]">
+        <div className="editorial-panel rounded-xl px-4 py-3 text-xs text-[#6e6860] leading-relaxed">
+          <span className="font-semibold text-[#171513]">
             Mode Satu Frame AI aktif:
           </span>{" "}
-          background akan dihapus otomatis setelah jepretan lalu digabung ke
-          latar <span className="font-semibold text-[#2d211c]">{backdrop.label}</span>.
-          Pastikan cahaya cukup terang dan posisi bahu terlihat jelas.
+          background dihapus otomatis lalu digabung ke latar{" "}
+          <span className="font-medium text-[#171513]">{backdrop.label}</span>.
+          Pastikan cahaya cukup terang dan bahu terlihat jelas.
         </div>
       )}
     </div>

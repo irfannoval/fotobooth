@@ -84,19 +84,22 @@ export function StripCanvas({
 
   return (
     <div className="flex flex-col items-center gap-5">
-      <div className="relative w-full max-w-[390px] rounded-[28px] bg-white p-3.5 shadow-[0_26px_60px_-20px_rgba(45,33,28,0.28)] transition-transform duration-300 hover:rotate-[0.6deg]">
+      {/* Gallery mat frame */}
+      <div className="relative w-full max-w-[380px] bg-white p-3 border border-[#e6e1d9] shadow-[0_24px_56px_-28px_rgba(23,21,19,0.28)]">
         {rendering && !stripUrl ? (
-          <div className="flex aspect-[3/5] w-full flex-col items-center justify-center gap-3 text-[#78665e]">
-            <Loader2 className="h-8 w-8 animate-spin text-[#f06449]" />
-            <p className="text-sm font-semibold">Meracik strip kalian...</p>
+          <div className="flex aspect-[3/5] w-full flex-col items-center justify-center gap-3 text-[#6e6860]">
+            <Loader2 className="h-6 w-6 animate-spin text-[#171513]" />
+            <p className="font-mono-strip text-xs uppercase tracking-wider">
+              Menyusun strip...
+            </p>
           </div>
         ) : error ? (
-          <div className="flex aspect-[3/4] w-full items-center justify-center p-6 text-center text-sm text-[#c55840]">
+          <div className="flex aspect-[3/4] w-full items-center justify-center p-6 text-center text-sm text-[#b84a32]">
             {error}
           </div>
         ) : (
           stripUrl && (
-            <div className="relative overflow-hidden rounded-[18px]">
+            <div className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={stripUrl}
@@ -104,8 +107,8 @@ export function StripCanvas({
                 className="w-full h-auto block"
               />
               {rendering && (
-                <div className="absolute inset-0 flex items-center justify-center bg-white/45 backdrop-blur-[2px]">
-                  <Loader2 className="h-7 w-7 animate-spin text-[#f06449]" />
+                <div className="absolute inset-0 flex items-center justify-center bg-white/55 backdrop-blur-[1px]">
+                  <Loader2 className="h-6 w-6 animate-spin text-[#171513]" />
                 </div>
               )}
             </div>
@@ -113,12 +116,12 @@ export function StripCanvas({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-2.5 w-full max-w-[390px]">
+      <div className="flex flex-wrap items-center justify-center gap-2 w-full max-w-[380px]">
         <button
           type="button"
           onClick={handleDownload}
           disabled={!stripUrl}
-          className="pill-btn-primary flex-1 min-w-[145px] inline-flex items-center justify-center gap-2 rounded-full px-5 py-3.5 text-sm font-bold disabled:opacity-50 cursor-pointer"
+          className="btn-ink flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-medium disabled:opacity-45 cursor-pointer"
         >
           <Download className="w-4 h-4" />
           Download
@@ -127,17 +130,17 @@ export function StripCanvas({
           type="button"
           onClick={handleShare}
           disabled={!stripUrl}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-white/90 hover:bg-white px-4 py-3.5 text-sm font-semibold text-[#2d211c] shadow-sm transition disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 rounded-full border border-[#e6e1d9] bg-white hover:border-[#171513] px-4 py-3 text-sm font-medium text-[#171513] transition disabled:opacity-45 cursor-pointer"
         >
-          <Share2 className="w-4 h-4 text-[#f06449]" />
+          <Share2 className="w-4 h-4" />
           Bagikan
         </button>
         <button
           type="button"
           onClick={onRetake}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-white/90 hover:bg-white px-4 py-3.5 text-sm font-semibold text-[#2d211c] shadow-sm transition cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 rounded-full border border-[#e6e1d9] bg-white hover:border-[#171513] px-4 py-3 text-sm font-medium text-[#171513] transition cursor-pointer"
         >
-          <RotateCcw className="w-4 h-4 text-[#78665e]" />
+          <RotateCcw className="w-4 h-4" />
           Ulang
         </button>
       </div>
