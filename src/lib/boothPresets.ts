@@ -1,14 +1,23 @@
 import type {
   BackdropPreset,
   BoothConfig,
+  CompositionTuning,
   FilterPreset,
   StripLayout,
 } from "@/types/booth";
 
+export const DEFAULT_TUNING: CompositionTuning = {
+  featherPx: 2,
+  erodePx: 1.5,
+  scale: 1,
+  horizontalOffset: 0,
+  eyeLineOffset: 0,
+};
+
 export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
-  layout: "ldr-air",
-  mode: "split",
-  backdrop: "sunset",
+  layout: "spiderman",
+  mode: "single",
+  backdrop: "curtain",
   frameColor: "#FAF6F0",
   filter: "warm",
   hostName: "Aku",
@@ -16,6 +25,7 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   guestName: "Kamu",
   guestCity: "Bandung",
   showDate: true,
+  tuning: DEFAULT_TUNING,
 };
 
 export interface TemplateSlot {
@@ -133,46 +143,41 @@ export const STRIP_LAYOUTS: StripTemplateDef[] = [
   },
 ];
 
-export const BACKDROP_PRESETS: {
+export interface BackdropPresetDef {
   id: BackdropPreset;
   label: string;
   colors: [string, string, string?];
+  imageSrc?: string;
   textDark: boolean;
-}[] = [
+}
+
+export const BACKDROP_PRESETS: BackdropPresetDef[] = [
   {
-    id: "cream",
-    label: "Krem Hangat",
-    colors: ["#F8EFE4", "#EAD8C3", "#DFC3A6"],
-    textDark: true,
-  },
-  {
-    id: "sunset",
-    label: "Senja",
-    colors: ["#FFD8BE", "#F2A07B", "#C86B6B"],
+    id: "curtain",
+    label: "Tirai Merah",
+    imageSrc: "/backgrounds/curtain.jpg",
+    colors: ["#5C0B0E", "#380507", "#1A0203"],
     textDark: false,
   },
   {
-    id: "blush",
-    label: "Blush",
-    colors: ["#FCE2E6", "#F3C3CC", "#DF9EAE"],
-    textDark: true,
-  },
-  {
-    id: "meadow",
-    label: "Taman Sage",
-    colors: ["#E4EEE6", "#BDD4C4", "#8DB09A"],
-    textDark: true,
-  },
-  {
-    id: "midnight",
-    label: "Malam",
-    colors: ["#1E2538", "#313B57", "#534B6B"],
+    id: "curtain-dark",
+    label: "Tirai Hitam",
+    imageSrc: "/backgrounds/curtain-dark.jpg",
+    colors: ["#4A4A4A", "#2B2B2B", "#141414"],
     textDark: false,
   },
   {
-    id: "studio",
-    label: "Studio",
-    colors: ["#E8E4DF", "#CFC8BF", "#B7AEA2"],
+    id: "stars",
+    label: "Bintang Plaid",
+    imageSrc: "/backgrounds/stars.jpg",
+    colors: ["#E8DCC8", "#9E1F20", "#5C1214"],
+    textDark: true,
+  },
+  {
+    id: "checker",
+    label: "Kotak Navy",
+    imageSrc: "/backgrounds/checker.jpg",
+    colors: ["#E5DAC5", "#243B5C", "#16263D"],
     textDark: true,
   },
 ];

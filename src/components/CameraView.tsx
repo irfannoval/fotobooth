@@ -102,6 +102,50 @@ export function CameraView({
         </div>
       )}
 
+      {/* Panduan oval kepala & garis mata untuk memudahkan penyamaan ukuran */}
+      {cameraStatus === "ready" && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full opacity-55"
+          >
+            {/* Oval kepala */}
+            <ellipse
+              cx="50"
+              cy="44"
+              rx="18"
+              ry="24"
+              fill="none"
+              stroke="white"
+              strokeWidth="0.7"
+              strokeDasharray="2.2 2"
+            />
+            {/* Garis mata horizontal */}
+            <line
+              x1="12"
+              y1="40"
+              x2="88"
+              y2="40"
+              stroke="rgba(255,255,255,0.85)"
+              strokeWidth="0.55"
+              strokeDasharray="1.8 1.8"
+            />
+            <text
+              x="50"
+              y="37"
+              textAnchor="middle"
+              fill="white"
+              fontSize="3.4"
+              fontWeight="600"
+              letterSpacing="0.4"
+            >
+              GARIS MATA
+            </text>
+          </svg>
+        </div>
+      )}
+
       {/* Label nama + status siap */}
       <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
         <span className="truncate rounded-full bg-black/55 backdrop-blur-sm px-2.5 py-1 text-[11px] font-medium text-white">

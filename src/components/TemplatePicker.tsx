@@ -3,10 +3,11 @@
 import React from "react";
 import {
   BACKDROP_PRESETS,
+  DEFAULT_TUNING,
   FILTER_PRESETS,
   STRIP_LAYOUTS,
 } from "@/lib/boothPresets";
-import type { BoothConfig, PeerRole } from "@/types/booth";
+import type { BoothConfig, CompositionTuning, PeerRole } from "@/types/booth";
 
 interface TemplatePickerProps {
   config: BoothConfig;
@@ -30,6 +31,18 @@ export function TemplatePicker({
   };
 
   const isDualColumn = config.layout === "ldr-air";
+  const tuning = config.tuning ?? DEFAULT_TUNING;
+
+  const updateTuning = <K extends keyof CompositionTuning>(
+    key: K,
+    value: CompositionTuning[K]
+  ) => {
+    if (disabled) return;
+    onChange({
+      ...config,
+      tuning: { ...tuning, [key]: value },
+    });
+  };
 
   return (
     <div className="editorial-panel rounded-2xl p-5 sm:p-6 space-y-6">
@@ -125,39 +138,177 @@ export function TemplatePicker({
 
       {/* Latar Belakang (khusus mode Satu Frame) */}
       {!isDualColumn && config.mode === "single" && (
-        <section className="space-y-3">
-          <div className="border-b border-[#e6e1d9] pb-2">
-            <span className="font-mono-strip text-[11px] uppercase tracking-[0.16em] text-[#171513]">
-              Latar
-            </span>
+        <section className="space-y-4">
+          <div className="space-y-3">
+            <div className="border-b border-[#e6e1d9] pb-2">
+              <span className="font-mono-strip text-[11px] uppercase tracking-[0.16em] text-[#171513]">
+                Latar Foto
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {BACKDROP_PRESETS.map((bg) => {
+                const active = config.backdrop === bg.id;
+                return (
+                  <button
+                    key={bg.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => update("backdrop", bg.id)}
+                    className={`flex flex-col items-center gap-1.5 rounded-lg border p-1 transition cursor-pointer ${
+                      active ? "border-[#171513]" : "border-[#e6e1d9]"
+                    } disabled:opacity-50`}
+                  >
+                    {bg.imageSrc ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={bg.imageSrc}
+                        alt={bg.label}
+                        className="h-7 w-full rounded object-cover"
+                      />
+                    ) : (
+                      <span
+                        className="h-7 w-full rounded"
+                        style={{
+                          background: `linear-gradient(135deg, ${bg.colors[0]}, ${
+                            bg.colors[1]
+                          }${bg.colors[2] ? `, ${bg.colors[2]}` : ""})`,
+                        }}
+                      />
+                    )}
+                    <span className="text-[10px] text-[#171513] truncate w-full text-center">
+                      {bg.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-            {BACKDROP_PRESETS.map((bg) => {
-              const active = config.backdrop === bg.id;
-              return (
-                <button
-                  key={bg.id}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => update("backdrop", bg.id)}
-                  className={`flex flex-col items-center gap-1.5 rounded-lg border p-1 transition cursor-pointer ${
-                    active ? "border-[#171513]" : "border-[#e6e1d9]"
-                  } disabled:opacity-50`}
-                >
-                  <span
-                    className="h-6 w-full rounded"
-                    style={{
-                      background: `linear-gradient(135deg, ${bg.colors[0]}, ${
-                        bg.colors[1]
-                      }${bg.colors[2] ? `, ${bg.colors[2]}` : ""})`,
-                    }}
-                  />
-                  <span className="text-[10px] text-[#171513] truncate w-full text-center">
-                    {bg.label}
+
+          {/* Slider penyetelan potongan & posisi saat testing */}
+          <div className="rounded-xl bg-[#f7f5f2] border border-[#e6e1d9] p-3.5 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="font-mono-strip text-[10px] uppercase tracking-[0.14em] text-[#171513]">
+                Penyetelan Potongan & Posisi
+              </span>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() =>
+                  onChange({ ...config, tuning: DEFAULT_TUNING })
+                }
+                className="text-[10px] font-medium text-[#6e6860] hover:text-[#171513] underline cursor-pointer"
+              >
+                Reset
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-x-4 gap-y-2.5">
+              <label className="space-y-1">
+                <div className="flex justify-between text-[11px] text-[#6e6860]">
+                  <span>Feather tepi</span>
+                  <span className="font-mono-strip text-[#171513]">
+                    {tuning.featherPx.toFixed(1)} px
                   </span>
-                </button>
-              );
-            })}
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={6}
+                  step={0.5}
+                  disabled={disabled}
+                  value={tuning.featherPx}
+                  onChange={(e) =>
+                    updateTuning("featherPx", parseFloat(e.target.value))
+                  }
+                  className="w-full accent-[#171513]"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <div className="flex justify-between text-[11px] text-[#6e6860]">
+                  <span>Kikis tepi (erode)</span>
+                  <span className="font-mono-strip text-[#171513]">
+                    {tuning.erodePx.toFixed(1)} px
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={4}
+                  step={0.5}
+                  disabled={disabled}
+                  value={tuning.erodePx}
+                  onChange={(e) =>
+                    updateTuning("erodePx", parseFloat(e.target.value))
+                  }
+                  className="w-full accent-[#171513]"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <div className="flex justify-between text-[11px] text-[#6e6860]">
+                  <span>Skala wajah</span>
+                  <span className="font-mono-strip text-[#171513]">
+                    {Math.round(tuning.scale * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.75}
+                  max={1.35}
+                  step={0.05}
+                  disabled={disabled}
+                  value={tuning.scale}
+                  onChange={(e) =>
+                    updateTuning("scale", parseFloat(e.target.value))
+                  }
+                  className="w-full accent-[#171513]"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <div className="flex justify-between text-[11px] text-[#6e6860]">
+                  <span>Jarak kiri–kanan</span>
+                  <span className="font-mono-strip text-[#171513]">
+                    {Math.round(tuning.horizontalOffset * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-0.1}
+                  max={0.12}
+                  step={0.01}
+                  disabled={disabled}
+                  value={tuning.horizontalOffset}
+                  onChange={(e) =>
+                    updateTuning("horizontalOffset", parseFloat(e.target.value))
+                  }
+                  className="w-full accent-[#171513]"
+                />
+              </label>
+
+              <label className="space-y-1 sm:col-span-2">
+                <div className="flex justify-between text-[11px] text-[#6e6860]">
+                  <span>Posisi garis mata</span>
+                  <span className="font-mono-strip text-[#171513]">
+                    {tuning.eyeLineOffset >= 0 ? "+" : ""}
+                    {Math.round(tuning.eyeLineOffset * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-0.1}
+                  max={0.12}
+                  step={0.01}
+                  disabled={disabled}
+                  value={tuning.eyeLineOffset}
+                  onChange={(e) =>
+                    updateTuning("eyeLineOffset", parseFloat(e.target.value))
+                  }
+                  className="w-full accent-[#171513]"
+                />
+              </label>
+            </div>
           </div>
         </section>
       )}

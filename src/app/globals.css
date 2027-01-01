@@ -1,18 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #f7f5f2;
-  --surface: #ffffff;
-  --surface-subtle: #f1eee9;
-  --ink: #171513;
-  --ink-muted: #6e6860;
-  --line: #e6e1d9;
-  --accent: #b84a32;
+  --burgundy: #520a0d;
+  --burgundy-bright: #7d1518;
+  --cream: #f5efe6;
+  --cream-dark: #e8dcc8;
+  --ink: #1f1c1a;
+  --ink-muted: #6b6158;
+  --gold: #c9a15d;
+  --line: #e2d8ca;
 }
 
 html,
 body {
-  background-color: var(--bg);
+  background-color: var(--cream);
   color: var(--ink);
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -21,7 +22,12 @@ body {
 
 body {
   min-height: 100dvh;
-  background-color: #f7f5f2;
+  background-color: var(--cream);
+}
+
+.font-cond {
+  font-family: var(--font-cond), Impact, sans-serif;
+  letter-spacing: 0.01em;
 }
 
 .font-display {
@@ -34,21 +40,22 @@ body {
 
 .editorial-panel {
   background: #ffffff;
-  border: 1px solid #e6e1d9;
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 32px -22px rgba(31, 28, 26, 0.18);
 }
 
 .btn-ink {
-  background-color: #171513;
-  color: #f7f5f2;
+  background-color: var(--ink);
+  color: #ffffff;
   transition: background-color 160ms ease, transform 160ms ease;
 }
 
 .btn-ink:hover:not(:disabled) {
-  background-color: #2f2b27;
+  background-color: #38322e;
 }
 
 .btn-ink:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: scale(0.98);
 }
 
 @keyframes flashOut {

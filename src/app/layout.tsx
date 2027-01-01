@@ -1,10 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Plus_Jakarta_Sans, Space_Mono } from "next/font/google";
+import { Fraunces, Oswald, Plus_Jakarta_Sans, Space_Mono } from "next/font/google";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-sans",
+  display: "swap",
+});
+
+const oswald = Oswald({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-cond",
   display: "swap",
 });
 
@@ -41,9 +48,9 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={`${plusJakarta.variable} ${fraunces.variable} ${spaceMono.variable}`}
+      className={`${plusJakarta.variable} ${oswald.variable} ${fraunces.variable} ${spaceMono.variable}`}
     >
-      <body className="antialiased selection:bg-[#f9e8e3] selection:text-[#2b2118]">
+      <body className="antialiased selection:bg-[#f2ded5] selection:text-[#1f1c1a]">
         {children}
       </body>
     </html>

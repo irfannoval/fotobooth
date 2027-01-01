@@ -13,11 +13,13 @@ import { useParams, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
+  Camera,
   Check,
   Copy,
+  Eye,
   Loader2,
+  RotateCcw,
   SlidersHorizontal,
-  Sparkles,
   Users,
 } from "lucide-react";
 import { CameraView } from "@/components/CameraView";
@@ -32,10 +34,23 @@ import {
   getShotsCount,
 } from "@/lib/boothPresets";
 import {
+  preloadFaceDetector,
+} from "@/lib/faceAlign";
+import {
   preloadSegmenter,
-  removeBackgroundFromDataUrl,
 } from "@/lib/segmentation";
 import type { BoothConfig, PeerMessage, PeerRole, RoomPhase } from "@/types/booth";
+
+function findNextEmptySlot(
+  myPhotos: (string | undefined)[],
+  partnerPhotos: (string | undefined)[],
+  total: number
+): number {
+  for (let i = 0; i < total; i++) {
+    if (!myPhotos[i] || !partnerPhotos[i]) return i;
+  }
+  return -1;
+}
 
 function RoomContent() {
   const params = useParams<{ id: string }>();
@@ -53,27 +68,42 @@ function RoomContent() {
   const [copied, setCopied] = useState(false);
   const [showEditor, setShowEditor] = useState(true);
 
-  // Countdown & capture state
+  // Countdown & single-shot capture state
   const [countdownActive, setCountdownActive] = useState(false);
   const [countdownValue, setCountdownValue] = useState(3);
-  const [currentShotIndex, setCurrentShotIndex] = useState(0);
-  const [totalShots, setTotalShots] = useState(3);
+  const [activeShotIndex, setActiveShotIndex] = useState(0);
   const [flash, setFlash] = useState(false);
-  const [processingMessage, setProcessingMessage] = useState<string>("");
+  const [processingShot, setProcessingShot] = useState(false);
+  const [processingMessage, setProcessingMessage] = useState("");
 
-  // Collected photos
-  const [myPhotos, setMyPhotos] = useState<string[]>([]);
-  const [partnerPhotos, setPartnerPhotos] = useState<string[]>([]);
+  // Collected photos (sparse array indexed by shot slot)
+  const [myPhotos, setMyPhotos] = useState<(string | undefined)[]>([]);
+  const [partnerPhotos, setPartnerPhotos] = useState<(string | undefined)[]>([]);
   const [segmenterReady, setSegmenterReady] = useState(false);
 
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const configRef = useRef(config);
   const sendMessageRef = useRef<(msg: PeerMessage) => boolean>(() => false);
-  const sessionStartedRef = useRef(false);
+  const latencyRef = useRef(80);
+  const myPhotosRef = useRef<(string | undefined)[]>([]);
+  const partnerPhotosRef = useRef<(string | undefined)[]>([]);
+
+  const totalShots = useMemo(
+    () => getShotsCount(config.layout),
+    [config.layout]
+  );
 
   useEffect(() => {
     configRef.current = config;
   }, [config]);
+
+  useEffect(() => {
+    myPhotosRef.current = myPhotos;
+  }, [myPhotos]);
+
+  useEffect(() => {
+    partnerPhotosRef.current = partnerPhotos;
+  }, [partnerPhotos]);
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((t) => clearTimeout(t));
@@ -88,95 +118,104 @@ function RoomContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Muat model MediaPipe lebih awal jika user memilih mode satu frame
+  // Muat model MediaPipe (segmenter multiclass + face detector) lebih awal jika user memilih mode satu frame
   useEffect(() => {
     if (config.mode === "single" && !segmenterReady) {
-      preloadSegmenter().then((ok) => {
+      Promise.all([preloadSegmenter(), preloadFaceDetector()]).then(([ok]) => {
         if (ok) setSegmenterReady(true);
       });
     }
   }, [config.mode, segmenterReady]);
 
-  // Eksekusi jadwal jepretan tersinkron
-  const runCaptureSession = useCallback(
-    (
-      startAt: number,
-      shots: number,
-      intervalMs: number,
-      countdownSec: number
-    ) => {
+  // Eksekusi hitung mundur 3-2-1 untuk SATU foto tertentu
+  const runSingleShot = useCallback(
+    (startAt: number, shotIdx: number, countdownSec: number) => {
       clearTimers();
-      sessionStartedRef.current = true;
-      setMyPhotos([]);
-      setPartnerPhotos([]);
-      setTotalShots(shots);
-      setCurrentShotIndex(0);
+      setActiveShotIndex(shotIdx);
       setPhase("countdown");
       setCountdownActive(true);
       setCountdownValue(countdownSec);
+      setProcessingShot(false);
 
       const now = Date.now();
       const baseDelay = Math.max(0, startAt - now);
 
-      for (let shotIdx = 0; shotIdx < shots; shotIdx++) {
-        const shotStartDelay = baseDelay + shotIdx * intervalMs;
-
-        // Tick countdown 3, 2, 1
-        for (let step = 0; step < countdownSec; step++) {
-          const tickDelay = shotStartDelay + step * 1000;
-          const remaining = countdownSec - step;
-          timersRef.current.push(
-            setTimeout(() => {
-              setCurrentShotIndex(shotIdx);
-              setCountdownActive(true);
-              setCountdownValue(remaining);
-            }, tickDelay)
-          );
-        }
-
-        // Waktu jepretan
-        const captureDelay = shotStartDelay + countdownSec * 1000;
+      // Tick countdown 3, 2, 1
+      for (let step = 0; step < countdownSec; step++) {
+        const tickDelay = baseDelay + step * 1000;
+        const remaining = countdownSec - step;
         timersRef.current.push(
-          setTimeout(async () => {
-            setCountdownValue(0);
-            setFlash(true);
-            setTimeout(() => setFlash(false), 380);
-
-            const raw = camera.captureFrame(0.86);
-            if (!raw) return;
-
-            let finalPhoto = raw;
-            if (configRef.current.mode === "single") {
-              const processed = await removeBackgroundFromDataUrl(raw);
-              finalPhoto = processed.dataUrl;
-            }
-
-            setMyPhotos((prev) => {
-              const next = [...prev];
-              next[shotIdx] = finalPhoto;
-              return next;
-            });
-
-            sendMessageRef.current({
-              type: "PHOTO",
-              index: shotIdx,
-              dataUrl: finalPhoto,
-            });
-
-            if (shotIdx === shots - 1) {
-              setCountdownActive(false);
-              setPhase("processing");
-              setProcessingMessage(
-                configRef.current.mode === "single"
-                  ? "Menghapus background & menyatukan foto..."
-                  : "Menunggu foto pasangan & menyusun strip..."
-              );
-            }
-          }, captureDelay)
+          setTimeout(() => {
+            setCountdownActive(true);
+            setCountdownValue(remaining);
+          }, tickDelay)
         );
       }
+
+      // Waktu jepretan
+      const captureDelay = baseDelay + countdownSec * 1000;
+      timersRef.current.push(
+        setTimeout(async () => {
+          setCountdownValue(0);
+          setFlash(true);
+          setTimeout(() => setFlash(false), 360);
+          setCountdownActive(false);
+
+          const raw = camera.captureFrame(0.86);
+          if (!raw) {
+            setPhase("camera");
+            return;
+          }
+
+          // Kirim foto mentah agar penyusunan strip dapat melakukan
+          // segmentasi multiclass, deteksi mata, color match, dan slider feather/erode live di browser.
+          const updatedMy = [...myPhotosRef.current];
+          updatedMy[shotIdx] = raw;
+          myPhotosRef.current = updatedMy;
+          setMyPhotos(updatedMy);
+
+          sendMessageRef.current({
+            type: "PHOTO",
+            index: shotIdx,
+            dataUrl: raw,
+          });
+
+          // Kembali ke kamera agar user bisa cek hasil & pencet tombol sendiri untuk foto berikutnya / retake
+          setPhase("camera");
+
+          const shots = getShotsCount(configRef.current.layout);
+          const nextIdx = findNextEmptySlot(
+            updatedMy,
+            partnerPhotosRef.current,
+            shots
+          );
+          if (nextIdx !== -1) {
+            setActiveShotIndex(nextIdx);
+          }
+        }, captureDelay)
+      );
     },
     [camera, clearTimers]
+  );
+
+  // Host menembak perintah START_SHOT sinkron dengan kompensasi delay
+  const fireShotAsHost = useCallback(
+    (shotIdx: number) => {
+      const shots = getShotsCount(configRef.current.layout);
+      const countdownSec = 3;
+      const startAt = Date.now() + 450 + Math.min(latencyRef.current, 450);
+
+      sendMessageRef.current({
+        type: "START_SHOT",
+        startAt,
+        shotIndex: shotIdx,
+        totalShots: shots,
+        countdownSec,
+      });
+
+      runSingleShot(startAt, shotIdx, countdownSec);
+    },
+    [runSingleShot]
   );
 
   const handlePeerMessage = useCallback(
@@ -188,44 +227,71 @@ function RoomContent() {
         case "READY":
           setPartnerReady(msg.ready);
           break;
-        case "START_SESSION":
-          runCaptureSession(
-            msg.startAt,
-            msg.totalShots,
-            msg.intervalMs,
-            msg.countdownSec
-          );
+        case "REQUEST_SHOT":
+          // Jika host menerima permintaan jepret dari pasangan, langsung kirim aba-aba sinkron
+          if (role === "host") {
+            fireShotAsHost(msg.shotIndex);
+          }
+          break;
+        case "START_SHOT":
+          runSingleShot(msg.startAt, msg.shotIndex, msg.countdownSec);
           break;
         case "PHOTO":
           setPartnerPhotos((prev) => {
             const next = [...prev];
             next[msg.index] = msg.dataUrl;
+            partnerPhotosRef.current = next;
             return next;
           });
           break;
+        case "RETAKE_SHOT":
+          clearTimers();
+          setCountdownActive(false);
+          setProcessingShot(false);
+          setMyPhotos((prev) => {
+            const next = [...prev];
+            next[msg.shotIndex] = undefined;
+            myPhotosRef.current = next;
+            return next;
+          });
+          setPartnerPhotos((prev) => {
+            const next = [...prev];
+            next[msg.shotIndex] = undefined;
+            partnerPhotosRef.current = next;
+            return next;
+          });
+          setActiveShotIndex(msg.shotIndex);
+          setPhase("camera");
+          break;
+        case "OPEN_RESULT":
+          setCountdownActive(false);
+          setProcessingShot(false);
+          setPhase("result");
+          break;
         case "RETAKE":
           clearTimers();
-          sessionStartedRef.current = false;
+          myPhotosRef.current = [];
+          partnerPhotosRef.current = [];
           setMyPhotos([]);
           setPartnerPhotos([]);
+          setActiveShotIndex(0);
           setMyReady(false);
           setPartnerReady(false);
           setCountdownActive(false);
+          setProcessingShot(false);
           setPhase("camera");
           break;
         case "CANCEL_SESSION":
           clearTimers();
-          sessionStartedRef.current = false;
           setCountdownActive(false);
-          setMyReady(false);
-          setPartnerReady(false);
+          setProcessingShot(false);
           setPhase("camera");
           break;
         default:
           break;
       }
     },
-    [clearTimers, runCaptureSession]
+    [clearTimers, fireShotAsHost, role, runSingleShot]
   );
 
   const peer = usePeerRoom({
@@ -240,62 +306,16 @@ function RoomContent() {
     sendMessageRef.current = peer.sendMessage;
   }, [peer.sendMessage]);
 
+  useEffect(() => {
+    latencyRef.current = peer.latencyMs;
+  }, [peer.latencyMs]);
+
   // Saat baru tersambung, host mengirim config awal agar kedua layar sinkron
   useEffect(() => {
     if (peer.state === "connected" && role === "host") {
       peer.sendMessage({ type: "CONFIG", config: configRef.current });
     }
   }, [peer.state, role, peer.sendMessage]);
-
-  // Pemicu otomatis hitung mundur setelah KEDUA pengguna menekan Siap
-  useEffect(() => {
-    if (
-      role === "host" &&
-      peer.state === "connected" &&
-      myReady &&
-      partnerReady &&
-      phase === "camera" &&
-      !sessionStartedRef.current
-    ) {
-      const shots = getShotsCount(config.layout);
-      const countdownSec = 3;
-      const intervalMs = 4200; // 3s hitung mundur + 1.2s jeda ganti pose
-      // Kompensasi delay jaringan satu arah + buffer kecil
-      const startAt = Date.now() + 900 + Math.min(peer.latencyMs, 600);
-
-      peer.sendMessage({
-        type: "START_SESSION",
-        startAt,
-        totalShots: shots,
-        intervalMs,
-        countdownSec,
-      });
-
-      runCaptureSession(startAt, shots, intervalMs, countdownSec);
-    }
-  }, [
-    role,
-    peer.state,
-    myReady,
-    partnerReady,
-    phase,
-    config.layout,
-    peer.latencyMs,
-    peer.sendMessage,
-    runCaptureSession,
-  ]);
-
-  // Pindah otomatis ke layar hasil begitu semua foto dari kedua pihak lengkap
-  useEffect(() => {
-    if (phase !== "processing") return;
-    const myDone = myPhotos.filter(Boolean).length >= totalShots;
-    const partnerDone = partnerPhotos.filter(Boolean).length >= totalShots;
-    if (myDone && partnerDone) {
-      setPhase("result");
-      setProcessingMessage("");
-      sessionStartedRef.current = false;
-    }
-  }, [phase, myPhotos, partnerPhotos, totalShots]);
 
   // Bersihkan timer saat unmount
   useEffect(() => {
@@ -305,7 +325,12 @@ function RoomContent() {
   }, [clearTimers]);
 
   const handleConfigChange = (next: BoothConfig) => {
+    const prevShots = getShotsCount(config.layout);
+    const nextShots = getShotsCount(next.layout);
     setConfig(next);
+    if (nextShots !== prevShots && activeShotIndex >= nextShots) {
+      setActiveShotIndex(0);
+    }
     if (peer.state === "connected") {
       peer.sendMessage({ type: "CONFIG", config: next });
     }
@@ -317,16 +342,70 @@ function RoomContent() {
     peer.sendMessage({ type: "READY", ready: next });
   };
 
-  const handleRetake = () => {
+  // Tombol manual: baru hitung 3-2-1 saat user benar-benar menekan tombol
+  const handleTriggerShot = (targetIndex: number = activeShotIndex) => {
+    if (
+      peer.state !== "connected" ||
+      camera.status !== "ready" ||
+      phase === "countdown" ||
+      processingShot
+    ) {
+      return;
+    }
+
+    const safeIndex = Math.max(0, Math.min(totalShots - 1, targetIndex));
+    setActiveShotIndex(safeIndex);
+
+    if (role === "host") {
+      fireShotAsHost(safeIndex);
+    } else {
+      peer.sendMessage({ type: "REQUEST_SHOT", shotIndex: safeIndex });
+    }
+  };
+
+  // Ulang satu foto tertentu (bisa dari kamera maupun dari halaman hasil)
+  const handleRetakeShot = (shotIdx: number) => {
     clearTimers();
-    sessionStartedRef.current = false;
+    setCountdownActive(false);
+    setProcessingShot(false);
+
+    setMyPhotos((prev) => {
+      const next = [...prev];
+      next[shotIdx] = undefined;
+      myPhotosRef.current = next;
+      return next;
+    });
+    setPartnerPhotos((prev) => {
+      const next = [...prev];
+      next[shotIdx] = undefined;
+      partnerPhotosRef.current = next;
+      return next;
+    });
+
+    setActiveShotIndex(shotIdx);
+    setPhase("camera");
+    peer.sendMessage({ type: "RETAKE_SHOT", shotIndex: shotIdx });
+  };
+
+  // Ulang seluruh foto dari awal
+  const handleRetakeAll = () => {
+    clearTimers();
+    myPhotosRef.current = [];
+    partnerPhotosRef.current = [];
     setMyPhotos([]);
     setPartnerPhotos([]);
+    setActiveShotIndex(0);
     setMyReady(false);
     setPartnerReady(false);
     setCountdownActive(false);
+    setProcessingShot(false);
     setPhase("camera");
     peer.sendMessage({ type: "RETAKE" });
+  };
+
+  const handleOpenResult = () => {
+    setPhase("result");
+    peer.sendMessage({ type: "OPEN_RESULT" });
   };
 
   const handleCopyLink = async () => {
@@ -342,26 +421,35 @@ function RoomContent() {
 
   const hostPhotos = role === "host" ? myPhotos : partnerPhotos;
   const guestPhotos = role === "host" ? partnerPhotos : myPhotos;
-  const currentPose = POSE_PROMPTS[currentShotIndex % POSE_PROMPTS.length];
+  const currentPose = POSE_PROMPTS[activeShotIndex % POSE_PROMPTS.length];
+
+  const bothReady = myReady && partnerReady;
+  const filledCount = Array.from({ length: totalShots }).filter(
+    (_, i) => Boolean(myPhotos[i]) && Boolean(partnerPhotos[i])
+  ).length;
+  const allShotsDone = filledCount >= totalShots;
+  const myOnlyWaiting =
+    Boolean(myPhotos[activeShotIndex]) && !partnerPhotos[activeShotIndex];
+  const isBusy = phase === "countdown" || processingShot;
 
   // Jika room sudah penuh (maksimal 2 orang)
   if (peer.state === "room-full") {
     return (
       <main className="min-h-dvh flex items-center justify-center p-6">
-        <div className="max-w-sm w-full rounded-[24px] border border-[#e6dbd0] bg-[#fffdf9] p-6 text-center space-y-4 shadow-sm">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#f9e8e3] text-[#c55840]">
+        <div className="editorial-panel max-w-sm w-full rounded-2xl p-6 text-center space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#f7f5f2] text-[#b84a32]">
             <Users className="w-6 h-6" />
           </div>
-          <h1 className="font-display text-2xl font-semibold text-[#2b2118]">
+          <h1 className="font-display text-2xl font-medium text-[#171513]">
             Room Sudah Penuh
           </h1>
-          <p className="text-sm text-[#766658] leading-relaxed">
+          <p className="text-sm text-[#6e6860] leading-relaxed">
             Satu room Fotobooth LDR hanya bisa diisi 2 orang. Buat room baru
             untuk berfoto bersama pasanganmu.
           </p>
           <Link
             href="/"
-            className="inline-flex items-center justify-center rounded-full bg-[#d96b52] hover:bg-[#c55840] px-6 py-2.5 text-sm font-semibold text-white transition"
+            className="btn-ink inline-flex items-center justify-center rounded-full px-6 py-2.5 text-sm font-medium"
           >
             Kembali ke Beranda
           </Link>
@@ -373,59 +461,56 @@ function RoomContent() {
   const connectionBadge = () => {
     if (peer.state === "connected") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e4efe9] px-3 py-1 text-xs font-medium text-[#3f6a56]">
-          <span className="h-2 w-2 rounded-full bg-[#4d7c66]" />
+        <span className="inline-flex items-center gap-1.5 font-mono-strip text-[10px] uppercase tracking-[0.12em] text-[#2f6f52] bg-[#e9f4ee] px-2.5 py-1 rounded-full">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#2f6f52]" />
           Tersambung
         </span>
       );
     }
     if (peer.state === "waiting") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f9e8e3] px-3 py-1 text-xs font-medium text-[#c55840]">
-          <span className="h-2 w-2 rounded-full bg-[#d96b52] animate-pulse" />
-          Menunggu Pasangan
+        <span className="inline-flex items-center gap-1.5 font-mono-strip text-[10px] uppercase tracking-[0.12em] text-[#b84a32] bg-[#f8ece8] px-2.5 py-1 rounded-full">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#b84a32] animate-pulse" />
+          Menunggu
         </span>
       );
     }
     if (peer.state === "disconnected") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-medium text-red-700">
+        <span className="inline-flex items-center gap-1.5 font-mono-strip text-[10px] uppercase tracking-[0.12em] text-red-700 bg-red-50 px-2.5 py-1 rounded-full">
           Terputus
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f2ebe1] px-3 py-1 text-xs font-medium text-[#766658]">
+      <span className="inline-flex items-center gap-1.5 font-mono-strip text-[10px] uppercase tracking-[0.12em] text-[#6e6860] bg-[#f1eee9] px-2.5 py-1 rounded-full">
         <Loader2 className="w-3 h-3 animate-spin" />
-        Menghubungkan
+        Connecting
       </span>
     );
   };
 
   return (
-    <main className="min-h-dvh px-4 py-5 sm:py-7">
-      <div className="mx-auto max-w-5xl space-y-5">
-        {/* Room Header */}
-        <header className="flex flex-wrap items-center justify-between gap-3">
+    <main className="min-h-dvh bg-[#f5efe6]">
+      {/* Burgundy top bar matching home theme */}
+      <div className="bg-gradient-to-b from-[#3d0608] to-[#560b0e] text-white">
+        <header className="mx-auto max-w-6xl px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-white/85 hover:bg-white text-[#2d211c] shadow-sm transition"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 text-white transition"
               title="Kembali"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-display text-xl font-semibold text-[#2d211c]">
-                  Room{" "}
-                  <span className="font-mono-strip text-sm font-bold text-[#f06449]">
-                    {roomId}
-                  </span>
+              <div className="flex items-center gap-2.5">
+                <h1 className="font-cond text-xl font-bold uppercase tracking-wide">
+                  Room {roomId}
                 </h1>
                 {connectionBadge()}
               </div>
-              <p className="text-[11px] text-[#78665e]">
+              <p className="text-[11px] text-white/75">
                 {role === "host"
                   ? "Kamu pembuat room (posisi kiri)"
                   : "Kamu pasangan (posisi kanan)"}
@@ -434,30 +519,31 @@ function RoomContent() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/90 hover:bg-white px-4 py-2.5 text-xs font-bold text-[#2d211c] shadow-sm transition cursor-pointer"
-            >
-              {copied ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-[#2f9e72]" />
-                  Tersalin!
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5 text-[#f06449]" />
-                  Salin Link
-                </>
-              )}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#f5efe6] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#1f1c1a] transition cursor-pointer"
+          >
+            {copied ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-[#2f6f52]" />
+                Tersalin
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                Salin Link
+              </>
+            )}
+          </button>
         </header>
+      </div>
+
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 space-y-6">
 
         {/* Peer error alert */}
         {peer.error && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-[#f2c6b8] bg-[#fff5f2] px-4 py-3 text-xs sm:text-sm text-[#a6442e]">
+          <div className="flex items-start gap-2.5 rounded-xl border border-[#e8c5b9] bg-[#fcf3ef] px-4 py-3 text-xs sm:text-sm text-[#9c3c27]">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{peer.error}</span>
           </div>
@@ -465,25 +551,46 @@ function RoomContent() {
 
         {/* Main Content */}
         {phase === "result" ? (
-          <div className="grid lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-5">
+          <div className="grid lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-5 space-y-5">
               <StripCanvas
-                hostPhotos={hostPhotos}
-                guestPhotos={guestPhotos}
+                hostPhotos={hostPhotos.map((p) => p ?? "")}
+                guestPhotos={guestPhotos.map((p) => p ?? "")}
                 config={config}
-                onRetake={handleRetake}
+                onRetake={handleRetakeAll}
               />
-            </div>
-            <div className="lg:col-span-7 space-y-3">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#2b2118]">
-                <Sparkles className="w-4 h-4 text-[#d96b52]" />
-                Sesuaikan Hasil Strip
+
+              {/* Ulang satu foto saja langsung dari halaman hasil */}
+              <div className="editorial-panel rounded-xl p-4 space-y-2.5">
+                <div className="font-mono-strip text-[10px] uppercase tracking-[0.14em] text-[#6e6860]">
+                  Kurang cocok di salah satu pose?
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {Array.from({ length: totalShots }).map((_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => handleRetakeShot(i)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e1d9] bg-[#f7f5f2] hover:border-[#171513] hover:bg-white px-3 py-1.5 text-xs font-medium text-[#171513] transition cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Ulang #{i + 1}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <p className="text-xs text-[#766658]">
-                Kamu tetap bisa ganti warna frame, filter, latar, nama, atau
-                kota setelah foto selesai. Perubahan otomatis tersinkron ke
-                pasangan.
-              </p>
+            </div>
+
+            <div className="lg:col-span-7 space-y-3">
+              <div className="space-y-1">
+                <h2 className="font-display text-2xl font-medium text-[#171513]">
+                  Sesuaikan Strip
+                </h2>
+                <p className="text-xs text-[#6e6860]">
+                  Ganti template, filter, latar, atau nama & kota. Perubahan
+                  langsung tersinkron ke pasangan.
+                </p>
+              </div>
               <TemplatePicker
                 config={config}
                 role={role}
@@ -492,7 +599,7 @@ function RoomContent() {
             </div>
           </div>
         ) : (
-          <div className="grid lg:grid-cols-12 gap-6 items-start">
+          <div className="grid lg:grid-cols-12 gap-7 items-start">
             <div className="lg:col-span-7 space-y-4">
               <CameraView
                 role={role}
@@ -512,69 +619,224 @@ function RoomContent() {
                 <Countdown
                   active={countdownActive}
                   count={countdownValue}
-                  shotIndex={currentShotIndex}
+                  shotIndex={activeShotIndex}
                   totalShots={totalShots}
                   posePrompt={currentPose}
                   flash={flash}
                 />
 
-                {phase === "processing" && (
+                {processingShot && (
                   <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/55 backdrop-blur-sm text-white p-4 text-center">
-                    <Loader2 className="w-8 h-8 animate-spin text-[#f2a07b]" />
+                    <Loader2 className="w-7 h-7 animate-spin" />
                     <p className="text-sm font-medium">{processingMessage}</p>
                   </div>
                 )}
               </CameraView>
 
-              {/* Action bar: tombol Siap */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleToggleReady}
-                  disabled={
-                    peer.state !== "connected" ||
-                    camera.status !== "ready" ||
-                    phase === "countdown" ||
-                    phase === "processing"
-                  }
-                  className={`flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm sm:text-base font-semibold transition shadow-sm disabled:opacity-50 ${
-                    myReady
-                      ? "bg-[#4d7c66] hover:bg-[#3f6a56] text-white"
-                      : "bg-[#d96b52] hover:bg-[#c55840] text-white"
-                  }`}
-                >
-                  {myReady ? (
-                    <>
-                      <Check className="w-4 h-4" />
-                      {partnerReady
-                        ? "Mulai..."
-                        : "Kamu Siap · Menunggu pasangan"}
-                    </>
-                  ) : (
-                    "Siap Foto!"
-                  )}
-                </button>
+              {/* Action bar: Step 1 (Siap) -> Step 2 (Manual Ambil Foto 3-2-1) -> Step 3 (Lihat Hasil) */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                {!bothReady ? (
+                  <button
+                    type="button"
+                    onClick={handleToggleReady}
+                    disabled={
+                      peer.state !== "connected" ||
+                      camera.status !== "ready" ||
+                      isBusy
+                    }
+                    className={`flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-medium transition disabled:opacity-45 cursor-pointer ${
+                      myReady
+                        ? "bg-[#2f6f52] hover:bg-[#275c44] text-white"
+                        : "btn-ink"
+                    }`}
+                  >
+                    {myReady ? (
+                      <>
+                        <Check className="w-4 h-4" />
+                        Kamu siap · menunggu pasangan
+                      </>
+                    ) : (
+                      "Siap"
+                    )}
+                  </button>
+                ) : allShotsDone ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleOpenResult}
+                      disabled={isBusy}
+                      className="btn-ink flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-medium disabled:opacity-45 cursor-pointer"
+                    >
+                      <Eye className="w-4 h-4" />
+                      Lihat Hasil Strip
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRetakeAll}
+                      disabled={isBusy}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#e6e1d9] bg-white hover:border-[#171513] px-5 py-3.5 text-sm font-medium text-[#171513] transition cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      Ulang Semua
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleTriggerShot(activeShotIndex)}
+                    disabled={
+                      peer.state !== "connected" ||
+                      camera.status !== "ready" ||
+                      isBusy ||
+                      myOnlyWaiting
+                    }
+                    className="btn-ink flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-medium disabled:opacity-45 cursor-pointer"
+                  >
+                    {myOnlyWaiting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Menunggu foto pasangan...
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="w-4 h-4" />
+                        Ambil Foto {activeShotIndex + 1}/{totalShots} (3-2-1)
+                      </>
+                    )}
+                  </button>
+                )}
 
                 <button
                   type="button"
                   onClick={() => setShowEditor((s) => !s)}
-                  className="lg:hidden inline-flex items-center justify-center gap-1.5 rounded-full border border-[#e6dbd0] bg-[#fffdf9] px-4 py-3 text-sm font-medium text-[#2b2118]"
+                  className="lg:hidden inline-flex items-center justify-center gap-1.5 rounded-full border border-[#e6e1d9] bg-white px-4 py-3 text-sm font-medium text-[#171513]"
                 >
-                  <SlidersHorizontal className="w-4 h-4 text-[#d96b52]" />
-                  {showEditor ? "Tutup Template" : "Atur Template"}
+                  <SlidersHorizontal className="w-4 h-4" />
+                  {showEditor ? "Tutup Template" : "Template"}
                 </button>
               </div>
 
+              {/* Petunjuk singkat saat sudah siap */}
+              {bothReady && !allShotsDone && (
+                <p className="text-xs text-[#6e6860] text-center sm:text-left">
+                  Atur pose dulu bersama pasangan. Hitung mundur 3-2-1 hanya
+                  mulai setelah salah satu menekan{" "}
+                  <span className="font-semibold text-[#171513]">
+                    Ambil Foto {activeShotIndex + 1}/{totalShots}
+                  </span>
+                  .
+                </p>
+              )}
+
+              {/* Slot strip preview & retake per foto */}
+              {(bothReady || filledCount > 0 || myPhotos.some(Boolean)) && (
+                <div className="editorial-panel rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono-strip text-[10px] uppercase tracking-[0.16em] text-[#171513]">
+                      Progres Foto · {filledCount}/{totalShots}
+                    </span>
+                    {filledCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleRetakeAll}
+                        disabled={isBusy}
+                        className="text-[11px] font-medium text-[#6e6860] hover:text-[#b84a32] transition cursor-pointer"
+                      >
+                        Reset semua
+                      </button>
+                    )}
+                  </div>
+
+                  <div
+                    className={`grid gap-2.5 ${
+                      totalShots === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"
+                    }`}
+                  >
+                    {Array.from({ length: totalShots }).map((_, i) => {
+                      const hImg = hostPhotos[i];
+                      const gImg = guestPhotos[i];
+                      const isActive = i === activeShotIndex && !allShotsDone;
+                      const hasAny = Boolean(hImg || gImg);
+
+                      return (
+                        <div
+                          key={i}
+                          onClick={() => {
+                            if (!isBusy) setActiveShotIndex(i);
+                          }}
+                          className={`rounded-xl border p-1.5 transition cursor-pointer ${
+                            isActive
+                              ? "border-[#171513] bg-[#f7f5f2]"
+                              : "border-[#e6e1d9] bg-white hover:border-[#b9b2a8]"
+                          }`}
+                        >
+                          <div className="grid grid-cols-2 gap-0.5 aspect-[4/3] overflow-hidden rounded-lg bg-[#f1eee9]">
+                            {hImg ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={hImg}
+                                alt={`Foto ${i + 1} kiri`}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex items-center justify-center text-[10px] text-[#a49e96]">
+                                L
+                              </div>
+                            )}
+                            {gImg ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={gImg}
+                                alt={`Foto ${i + 1} kanan`}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex items-center justify-center text-[10px] text-[#a49e96]">
+                                R
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="mt-1.5 flex items-center justify-between px-0.5">
+                            <span className="font-mono-strip text-[10px] text-[#6e6860]">
+                              #{i + 1}
+                            </span>
+                            {hasAny ? (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleRetakeShot(i);
+                                }}
+                                className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#b84a32] hover:underline disabled:opacity-40 cursor-pointer"
+                              >
+                                <RotateCcw className="w-2.5 h-2.5" />
+                                Ulang
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-[#a49e96]">
+                                {isActive ? "Berikutnya" : "Kosong"}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {peer.state === "waiting" && (
-                <div className="rounded-2xl border border-[#e6dbd0] bg-[#fffdf9] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="text-xs sm:text-sm text-[#766658]">
+                <div className="editorial-panel rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs sm:text-sm text-[#6e6860]">
                     Bagikan link room ini ke pasanganmu agar kalian bisa mulai
                     foto bareng.
                   </div>
                   <button
                     type="button"
                     onClick={handleCopyLink}
-                    className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#2b2118] hover:bg-[#403226] px-4 py-2 text-xs font-semibold text-[#faf6f0] transition"
+                    className="btn-ink shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium cursor-pointer"
                   >
                     {copied ? "Link Tersalin" : "Salin Link Undangan"}
                   </button>
@@ -590,7 +852,7 @@ function RoomContent() {
               <TemplatePicker
                 config={config}
                 role={role}
-                disabled={phase === "countdown" || phase === "processing"}
+                disabled={isBusy}
                 onChange={handleConfigChange}
               />
             </div>
@@ -605,8 +867,8 @@ export default function RoomPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-dvh flex items-center justify-center text-[#766658] gap-2">
-          <Loader2 className="w-5 h-5 animate-spin text-[#d96b52]" />
+        <div className="min-h-dvh flex items-center justify-center text-[#6e6860] gap-2">
+          <Loader2 className="w-5 h-5 animate-spin text-[#171513]" />
           <span className="text-sm">Membuka room...</span>
         </div>
       }

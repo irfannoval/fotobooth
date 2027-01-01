@@ -5,13 +5,7 @@ export type StripLayout =
   | "airmail"
   | "polaroid-film";
 export type FrameMode = "split" | "single";
-export type BackdropPreset =
-  | "cream"
-  | "sunset"
-  | "midnight"
-  | "meadow"
-  | "blush"
-  | "studio";
+export type BackdropPreset = "curtain" | "stars" | "checker" | "curtain-dark";
 export type FilterPreset = "normal" | "warm" | "bw" | "vintage" | "soft";
 export type RoomPhase =
   | "lobby"
@@ -20,6 +14,14 @@ export type RoomPhase =
   | "processing"
   | "result";
 export type PeerRole = "host" | "guest";
+
+export interface CompositionTuning {
+  featherPx: number;
+  erodePx: number;
+  scale: number;
+  horizontalOffset: number;
+  eyeLineOffset: number;
+}
 
 export interface BoothConfig {
   layout: StripLayout;
@@ -32,6 +34,7 @@ export interface BoothConfig {
   guestName: string;
   guestCity: string;
   showDate: boolean;
+  tuning: CompositionTuning;
 }
 
 export type PeerMessage =
@@ -48,6 +51,19 @@ export type PeerMessage =
       intervalMs: number;
       countdownSec: number;
     }
+  | {
+      type: "REQUEST_SHOT";
+      shotIndex: number;
+    }
+  | {
+      type: "START_SHOT";
+      startAt: number;
+      shotIndex: number;
+      totalShots: number;
+      countdownSec: number;
+    }
   | { type: "PHOTO"; index: number; dataUrl: string }
+  | { type: "RETAKE_SHOT"; shotIndex: number }
+  | { type: "OPEN_RESULT" }
   | { type: "RETAKE" }
   | { type: "CANCEL_SESSION" };
