@@ -87,11 +87,11 @@ export default function HomePage() {
               <a href="#templates" className="hover:text-white transition">
                 Template
               </a>
+              <Link href="/solo" className="hover:text-white transition">
+                Mode Solo
+              </Link>
               <a href="#fitur" className="hover:text-white transition">
                 Fitur
-              </a>
-              <a href="#gabung" className="hover:text-white transition">
-                Gabung Room
               </a>
               <Link href="/preview" className="hover:text-white transition">
                 Preview
@@ -204,16 +204,24 @@ export default function HomePage() {
 
           {/* Center curved notch CTA */}
           <div className="md:col-span-6 rounded-[28px] bg-[#f5efe6] px-6 py-7 flex flex-col items-center justify-center text-center space-y-4">
-            <button
-              type="button"
-              onClick={handleCreateRoom}
-              disabled={creating}
-              className="btn-ink rounded-full px-9 py-3.5 text-xs font-bold uppercase tracking-[0.14em] shadow-md cursor-pointer disabled:opacity-60"
-            >
-              {creating ? "Menyiapkan..." : "Buat Room Sekarang"}
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleCreateRoom}
+                disabled={creating}
+                className="btn-ink rounded-full px-7 py-3.5 text-xs font-bold uppercase tracking-[0.12em] shadow-md cursor-pointer disabled:opacity-60"
+              >
+                {creating ? "Menyiapkan..." : "Berdua (2 HP)"}
+              </button>
+              <Link
+                href="/solo"
+                className="rounded-full border-2 border-[#1f1c1a] bg-transparent hover:bg-[#1f1c1a] hover:text-white px-6 py-3 text-xs font-bold uppercase tracking-[0.12em] text-[#1f1c1a] transition"
+              >
+                Mode Solo (1 HP)
+              </Link>
+            </div>
             <p className="font-sans text-lg sm:text-xl font-bold leading-snug text-[#1f1c1a] max-w-sm">
-              Foto bareng beda kota, hasil tetap satu strip yang sama.
+              Foto bareng beda kota atau sendiri langsung dari satu HP.
             </p>
           </div>
 

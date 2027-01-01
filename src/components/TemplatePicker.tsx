@@ -12,6 +12,7 @@ import type { BoothConfig, CompositionTuning, PeerRole } from "@/types/booth";
 interface TemplatePickerProps {
   config: BoothConfig;
   role: PeerRole;
+  solo?: boolean;
   disabled?: boolean;
   onChange: (next: BoothConfig) => void;
 }
@@ -19,6 +20,7 @@ interface TemplatePickerProps {
 export function TemplatePicker({
   config,
   role,
+  solo = false,
   disabled = false,
   onChange,
 }: TemplatePickerProps) {
@@ -118,7 +120,7 @@ export function TemplatePicker({
                 : "text-[#6e6860] hover:text-[#171513]"
             } disabled:opacity-70`}
           >
-            Split Kiri-Kanan
+            {solo ? "Normal (Asli)" : "Split Kiri-Kanan"}
           </button>
 
           <button
@@ -131,7 +133,7 @@ export function TemplatePicker({
                 : "text-[#6e6860] hover:text-[#171513]"
             } disabled:opacity-70`}
           >
-            Satu Frame AI
+            {solo ? "Hapus Latar AI" : "Satu Frame AI"}
           </button>
         </div>
       </section>
@@ -145,7 +147,7 @@ export function TemplatePicker({
                 Latar Foto
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               {BACKDROP_PRESETS.map((bg) => {
                 const active = config.backdrop === bg.id;
                 return (
@@ -158,7 +160,16 @@ export function TemplatePicker({
                       active ? "border-[#171513]" : "border-[#e6e1d9]"
                     } disabled:opacity-50`}
                   >
-                    {bg.imageSrc ? (
+                    {bg.id === "none" ? (
+                      <span
+                        className="h-7 w-full rounded border border-[#d8d2c8]"
+                        style={{
+                          backgroundImage:
+                            "repeating-conic-gradient(#e5e2dc 0% 25%, #ffffff 0% 50%)",
+                          backgroundSize: "10px 10px",
+                        }}
+                      />
+                    ) : bg.imageSrc ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
                         src={bg.imageSrc}
@@ -353,10 +364,10 @@ export function TemplatePicker({
           </span>
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className={`grid gap-4 ${solo ? "grid-cols-1" : "sm:grid-cols-2"}`}>
           <div className="space-y-2">
             <div className="font-mono-strip text-[10px] uppercase tracking-[0.14em] text-[#6e6860]">
-              Kiri {role === "host" ? "· Kamu" : "· Host"}
+              {solo ? "Kamu" : `Kiri ${role === "host" ? "· Kamu" : "· Host"}`}
             </div>
             <div className="grid grid-cols-2 gap-2">
               <input
@@ -380,31 +391,33 @@ export function TemplatePicker({
             </div>
           </div>
 
-          <div className="space-y-2">
-            <div className="font-mono-strip text-[10px] uppercase tracking-[0.14em] text-[#6e6860]">
-              Kanan {role === "guest" ? "· Kamu" : "· Pasangan"}
+          {!solo && (
+            <div className="space-y-2">
+              <div className="font-mono-strip text-[10px] uppercase tracking-[0.14em] text-[#6e6860]">
+                Kanan {role === "guest" ? "· Kamu" : "· Pasangan"}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  maxLength={18}
+                  disabled={disabled}
+                  value={config.guestName}
+                  onChange={(e) => update("guestName", e.target.value)}
+                  placeholder="Nama"
+                  className="w-full border-b border-[#d8d2c8] bg-transparent py-1.5 text-sm text-[#171513] focus:outline-none focus:border-[#171513]"
+                />
+                <input
+                  type="text"
+                  maxLength={18}
+                  disabled={disabled}
+                  value={config.guestCity}
+                  onChange={(e) => update("guestCity", e.target.value)}
+                  placeholder="Kota"
+                  className="w-full border-b border-[#d8d2c8] bg-transparent py-1.5 text-sm text-[#171513] focus:outline-none focus:border-[#171513]"
+                />
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                maxLength={18}
-                disabled={disabled}
-                value={config.guestName}
-                onChange={(e) => update("guestName", e.target.value)}
-                placeholder="Nama"
-                className="w-full border-b border-[#d8d2c8] bg-transparent py-1.5 text-sm text-[#171513] focus:outline-none focus:border-[#171513]"
-              />
-              <input
-                type="text"
-                maxLength={18}
-                disabled={disabled}
-                value={config.guestCity}
-                onChange={(e) => update("guestCity", e.target.value)}
-                placeholder="Kota"
-                className="w-full border-b border-[#d8d2c8] bg-transparent py-1.5 text-sm text-[#171513] focus:outline-none focus:border-[#171513]"
-              />
-            </div>
-          </div>
+          )}
         </div>
       </section>
     </div>

@@ -9,6 +9,7 @@ interface StripCanvasProps {
   hostPhotos: string[];
   guestPhotos: string[];
   config: BoothConfig;
+  solo?: boolean;
   onRetake: () => void;
 }
 
@@ -16,6 +17,7 @@ export function StripCanvas({
   hostPhotos,
   guestPhotos,
   config,
+  solo = false,
   onRetake,
 }: StripCanvasProps) {
   const [stripUrl, setStripUrl] = useState<string | null>(null);
@@ -27,7 +29,7 @@ export function StripCanvas({
     setRendering(true);
     setError(null);
 
-    composeStrip(hostPhotos, guestPhotos, config)
+    composeStrip(hostPhotos, guestPhotos, config, { solo })
       .then((url) => {
         if (!cancelled) {
           setStripUrl(url);
@@ -44,7 +46,7 @@ export function StripCanvas({
     return () => {
       cancelled = true;
     };
-  }, [hostPhotos, guestPhotos, config]);
+  }, [hostPhotos, guestPhotos, config, solo]);
 
   const handleDownload = () => {
     if (!stripUrl) return;

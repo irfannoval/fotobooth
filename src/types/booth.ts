@@ -5,7 +5,12 @@ export type StripLayout =
   | "airmail"
   | "polaroid-film";
 export type FrameMode = "split" | "single";
-export type BackdropPreset = "curtain" | "stars" | "checker" | "curtain-dark";
+export type BackdropPreset =
+  | "none"
+  | "curtain"
+  | "stars"
+  | "checker"
+  | "curtain-dark";
 export type FilterPreset = "normal" | "warm" | "bw" | "vintage" | "soft";
 export type RoomPhase =
   | "lobby"

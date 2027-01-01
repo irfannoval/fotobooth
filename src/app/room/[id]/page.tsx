@@ -543,9 +543,19 @@ function RoomContent() {
 
         {/* Peer error alert */}
         {peer.error && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-[#e8c5b9] bg-[#fcf3ef] px-4 py-3 text-xs sm:text-sm text-[#9c3c27]">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{peer.error}</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e8c5b9] bg-[#fcf3ef] px-4 py-3 text-xs sm:text-sm text-[#9c3c27]">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{peer.error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={peer.reconnect}
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-[#9c3c27] hover:bg-[#7f2f1e] px-3.5 py-1.5 text-xs font-semibold text-white transition cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Sambung Ulang
+            </button>
           </div>
         )}
 

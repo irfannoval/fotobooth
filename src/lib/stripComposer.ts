@@ -185,6 +185,13 @@ async function drawBackdrop(
   w: number,
   h: number
 ): Promise<RgbStats> {
+  if (backdropId === "none") {
+    // Mode Tanpa Background: biarkan bersih polos putih tanpa blur/vignette
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(x, y, w, h);
+    return { r: 245, g: 245, b: 245, lum: 245 };
+  }
+
   const preset =
     BACKDROP_PRESETS.find((b) => b.id === backdropId) ?? BACKDROP_PRESETS[0];
 
@@ -294,8 +301,10 @@ function drawAlignedPerson(
 export async function composeStrip(
   hostPhotos: string[],
   guestPhotos: string[],
-  config: BoothConfig
+  config: BoothConfig,
+  options?: { solo?: boolean }
 ): Promise<string> {
+  const isSolo = Boolean(options?.solo);
   const template = getTemplateDef(config.layout);
   const filterCss = getFilterCss(config.filter);
   const tuning = config.tuning ?? DEFAULT_TUNING;
@@ -390,7 +399,7 @@ export async function composeStrip(
           rSlot.h + bleed * 2
         );
         ctx.filter = filterCss;
-        const img = guestImgs[i];
+        const img = isSolo ? hostImgs[i] : guestImgs[i];
         if (img) {
           drawCoverImage(
             ctx,
@@ -418,32 +427,34 @@ export async function composeStrip(
         defringeStrength: 0.92,
       };
 
+      const loadRawCutout = async (src: string) => {
+        if (!src) return null;
+        if (src.startsWith("data:image/svg+xml")) {
+          const img = await loadImage(src).catch(() => null);
+          if (!img) return null;
+          const c = document.createElement("canvas");
+          c.width = img.naturalWidth || img.width;
+          c.height = img.naturalHeight || img.height;
+          c.getContext("2d")?.drawImage(img, 0, 0);
+          return { canvas: c, removed: true };
+        }
+        return segmentImageToCutoutCanvas(src, cutoutOpts).catch(() => null);
+      };
+
       const [hostCutouts, guestCutouts, hostEyesList, guestEyesList] =
         await Promise.all([
-          Promise.all(
-            validHostSrcs.map((src) =>
-              src
-                ? segmentImageToCutoutCanvas(src, cutoutOpts).catch(() => null)
-                : Promise.resolve(null)
-            )
-          ),
-          Promise.all(
-            validGuestSrcs.map((src) =>
-              src
-                ? segmentImageToCutoutCanvas(src, cutoutOpts).catch(() => null)
-                : Promise.resolve(null)
-            )
-          ),
+          Promise.all(validHostSrcs.map(loadRawCutout)),
+          Promise.all(validGuestSrcs.map(loadRawCutout)),
           Promise.all(
             hostImgs.map((img, i) =>
-              img && validHostSrcs[i]
+              img && validHostSrcs[i] && !validHostSrcs[i].startsWith("data:image/svg+xml")
                 ? detectEyesFromImage(img, validHostSrcs[i])
                 : Promise.resolve(null)
             )
           ),
           Promise.all(
             guestImgs.map((img, i) =>
-              img && validGuestSrcs[i]
+              img && validGuestSrcs[i] && !validGuestSrcs[i].startsWith("data:image/svg+xml")
                 ? detectEyesFromImage(img, validGuestSrcs[i])
                 : Promise.resolve(null)
             )
@@ -520,40 +531,66 @@ export async function composeStrip(
         );
 
         const hCut = hostCutouts[i]?.canvas ?? null;
-        const gCut = guestCutouts[i]?.canvas ?? null;
+        const gCut = isSolo ? null : (guestCutouts[i]?.canvas ?? null);
+        const isNoBg = config.backdrop === "none";
 
-        if (hCut) {
-          const matchedHost = matchSubjectLighting(hCut, bgStats);
-          drawAlignedPerson(
-            ctx,
-            matchedHost,
-            hostEyesList[i],
-            hostSharedScale,
-            sx,
-            sy,
-            sw,
-            sh,
-            leftAnchor,
-            targetEyeLineY,
-            Math.round(sw * 0.01)
-          );
-        }
+        if (isSolo) {
+          if (hCut) {
+            const prepared = isNoBg
+              ? hCut
+              : matchSubjectLighting(hCut, bgStats);
+            drawAlignedPerson(
+              ctx,
+              prepared,
+              hostEyesList[i],
+              hostSharedScale,
+              sx,
+              sy,
+              sw,
+              sh,
+              0.5,
+              targetEyeLineY,
+              isNoBg ? 0 : Math.round(sw * 0.01)
+            );
+          }
+        } else {
+          if (hCut) {
+            const preparedHost = isNoBg
+              ? hCut
+              : matchSubjectLighting(hCut, bgStats);
+            drawAlignedPerson(
+              ctx,
+              preparedHost,
+              hostEyesList[i],
+              hostSharedScale,
+              sx,
+              sy,
+              sw,
+              sh,
+              leftAnchor,
+              targetEyeLineY,
+              isNoBg ? 0 : Math.round(sw * 0.01)
+            );
+          }
 
-        if (gCut) {
-          const matchedGuest = matchSubjectLighting(gCut, bgStats);
-          drawAlignedPerson(
-            ctx,
-            matchedGuest,
-            guestEyesList[i],
-            guestSharedScale,
-            sx,
-            sy,
-            sw,
-            sh,
-            rightAnchor,
-            targetEyeLineY,
-            -Math.round(sw * 0.01)
-          );
+          if (gCut) {
+            const preparedGuest = isNoBg
+              ? gCut
+              : matchSubjectLighting(gCut, bgStats);
+            drawAlignedPerson(
+              ctx,
+              preparedGuest,
+              guestEyesList[i],
+              guestSharedScale,
+              sx,
+              sy,
+              sw,
+              sh,
+              rightAnchor,
+              targetEyeLineY,
+              isNoBg ? 0 : -Math.round(sw * 0.01)
+            );
+          }
         }
 
         ctx.restore();
@@ -576,37 +613,53 @@ export async function composeStrip(
         await drawBackdrop(ctx, config.backdrop, sx, sy, sw, sh);
         ctx.filter = filterCss;
 
-        const halfW = sw / 2;
-        const hostImg = hostImgs[i];
-        const guestImg = guestImgs[i];
-        if (hostImg) {
-          drawCoverImage(
-            ctx,
-            hostImg,
-            hostImg.naturalWidth,
-            hostImg.naturalHeight,
-            sx,
-            sy,
-            halfW,
-            sh
-          );
-        }
-        if (guestImg) {
-          drawCoverImage(
-            ctx,
-            guestImg,
-            guestImg.naturalWidth,
-            guestImg.naturalHeight,
-            sx + halfW,
-            sy,
-            halfW,
-            sh
-          );
-        }
+        if (isSolo) {
+          const hostImg = hostImgs[i];
+          if (hostImg) {
+            drawCoverImage(
+              ctx,
+              hostImg,
+              hostImg.naturalWidth,
+              hostImg.naturalHeight,
+              sx,
+              sy,
+              sw,
+              sh
+            );
+          }
+        } else {
+          const halfW = sw / 2;
+          const hostImg = hostImgs[i];
+          const guestImg = guestImgs[i];
+          if (hostImg) {
+            drawCoverImage(
+              ctx,
+              hostImg,
+              hostImg.naturalWidth,
+              hostImg.naturalHeight,
+              sx,
+              sy,
+              halfW,
+              sh
+            );
+          }
+          if (guestImg) {
+            drawCoverImage(
+              ctx,
+              guestImg,
+              guestImg.naturalWidth,
+              guestImg.naturalHeight,
+              sx + halfW,
+              sy,
+              halfW,
+              sh
+            );
+          }
 
-        ctx.filter = "none";
-        ctx.fillStyle = template.dividerColor ?? "#2B2118";
-        ctx.fillRect(sx + halfW - 1.5, sy, 3, sh);
+          ctx.filter = "none";
+          ctx.fillStyle = template.dividerColor ?? "#2B2118";
+          ctx.fillRect(sx + halfW - 1.5, sy, 3, sh);
+        }
         ctx.restore();
       }
     }
@@ -618,9 +671,12 @@ export async function composeStrip(
 
   // Tampilkan Nama & Kota dinamis sesuai karakter masing-masing template
   const hName = (config.hostName.trim() || "Aku").toUpperCase();
-  const gName = (config.guestName.trim() || "Kamu").toUpperCase();
+  const gName = isSolo ? hName : (config.guestName.trim() || "Kamu").toUpperCase();
   const hCity = (config.hostCity.trim() || "Jakarta").toUpperCase();
-  const gCity = (config.guestCity.trim() || "Bandung").toUpperCase();
+  const gCity = isSolo ? "" : (config.guestCity.trim() || "Bandung").toUpperCase();
+  const pairLabel = isSolo ? hName : `${hName} & ${gName}`;
+  const cityLabel = isSolo ? hCity : `${hCity} · ${gCity}`;
+  const routeLabel = isSolo ? `${hCity}  ·  SOLO` : `${hCity}  ✈  ${gCity}`;
 
   if (template.id === "ldr-air") {
     const navy = "#033276";
@@ -637,7 +693,6 @@ export async function composeStrip(
     drawFittedText(ctx, hName, 28, 224, 120);
     drawFittedText(ctx, gName, 694, 224, 120);
 
-    const routeText = `${hCity}  ✈  ${gCity}`;
     ctx.fillStyle = paperBg;
     ctx.fillRect(110, 1858, 450, 38);
     ctx.fillRect(776, 1858, 450, 38);
@@ -646,13 +701,13 @@ export async function composeStrip(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = '600 21px "Plus Jakarta Sans", system-ui, sans-serif';
-    drawFittedCenteredText(ctx, routeText, 335, 1877, 430);
-    drawFittedCenteredText(ctx, routeText, 1001, 1877, 430);
+    drawFittedCenteredText(ctx, routeLabel, 335, 1877, 430);
+    drawFittedCenteredText(ctx, routeLabel, 1001, 1877, 430);
   } else if (template.id === "theater-show") {
     ctx.fillStyle = "#FFF5EC";
     ctx.fillRect(108, 1698, 582, 42);
 
-    const caption = `${hName} & ${gName}  ★  ${hCity} · ${gCity}`;
+    const caption = `${pairLabel}  ★  ${cityLabel}`;
     ctx.fillStyle = "#5B1214";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -663,10 +718,10 @@ export async function composeStrip(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = '700 26px "Plus Jakarta Sans", system-ui, sans-serif';
-    drawFittedCenteredText(ctx, `${hName} & ${gName}`, 685, 1790, 390);
+    drawFittedCenteredText(ctx, pairLabel, 685, 1790, 390);
     ctx.fillStyle = "#B83037";
     ctx.font = '600 20px "Space Mono", ui-monospace, monospace';
-    drawFittedCenteredText(ctx, `${hCity} ✈ ${gCity}`, 685, 1826, 390);
+    drawFittedCenteredText(ctx, routeLabel, 685, 1826, 390);
   } else if (template.id === "spiderman") {
     ctx.fillStyle = "#FFFFFF";
     ctx.textAlign = "center";
@@ -674,7 +729,7 @@ export async function composeStrip(
     ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
     drawFittedCenteredText(
       ctx,
-      `${hName} & ${gName}  ·  ${hCity} - ${gCity}`,
+      `${pairLabel}  ·  ${cityLabel}`,
       562,
       1654,
       610
@@ -684,10 +739,10 @@ export async function composeStrip(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = '700 22px "Space Mono", ui-monospace, monospace';
-    drawFittedCenteredText(ctx, `${hName} & ${gName}`, 562, 1938, 600);
+    drawFittedCenteredText(ctx, pairLabel, 562, 1938, 600);
     ctx.font = '400 16px "Space Mono", ui-monospace, monospace';
     ctx.fillStyle = "rgba(255,255,255,0.78)";
-    drawFittedCenteredText(ctx, `${hCity} · ${gCity}`, 562, 1966, 600);
+    drawFittedCenteredText(ctx, cityLabel, 562, 1966, 600);
   }
 
   return canvas.toDataURL("image/png", 0.96);

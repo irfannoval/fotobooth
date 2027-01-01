@@ -153,6 +153,12 @@ export interface BackdropPresetDef {
 
 export const BACKDROP_PRESETS: BackdropPresetDef[] = [
   {
+    id: "none",
+    label: "Tanpa BG",
+    colors: ["#FFFFFF", "#F7F5F2"],
+    textDark: true,
+  },
+  {
     id: "curtain",
     label: "Tirai Merah",
     imageSrc: "/backgrounds/curtain.jpg",

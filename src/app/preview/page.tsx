@@ -15,10 +15,10 @@ const PREVIEW_INITIAL_CONFIG: BoothConfig = {
   backdrop: "curtain",
   frameColor: "#FAF6F0",
   filter: "warm",
-  hostName: "Irfan",
-  hostCity: "Indramayu",
-  guestName: "Fathiya",
-  guestCity: "Cirebon",
+  hostName: "Aku",
+  hostCity: "Jakarta",
+  guestName: "Kamu",
+  guestCity: "Bandung",
   showDate: true,
   tuning: DEFAULT_TUNING,
 };
@@ -27,7 +27,10 @@ export default function PreviewPage() {
   const [config, setConfig] = useState<BoothConfig>(PREVIEW_INITIAL_CONFIG);
 
   const { hostPhotos, guestPhotos } = useMemo(
-    () => getSamplePhotos(config.mode === "single" && config.layout !== "ldr-air"),
+    () =>
+      getSamplePhotos(
+        config.mode === "single" && config.layout !== "ldr-air"
+      ),
     [config.mode, config.layout]
   );
 
