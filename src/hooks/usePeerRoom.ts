@@ -74,7 +74,7 @@ export function usePeerRoom({
     }
   }, []);
 
-  // Ganti track video pada MediaConnection aktif (saat flip kamera) tanpa memutus panggilan
+  // Ganti track video dan audio pada MediaConnection aktif (saat flip kamera / mic berubah) tanpa memutus panggilan
   const syncLocalStreamToCall = useCallback((stream: MediaStream) => {
     const call = mediaConnRef.current;
     if (!call) return false;
@@ -82,17 +82,36 @@ export function usePeerRoom({
     if (!pc || pc.connectionState === "closed" || pc.connectionState === "failed") {
       return false;
     }
-    const newVideoTrack = stream.getVideoTracks()[0];
-    if (!newVideoTrack) return false;
 
-    const sender = pc
-      .getSenders()
-      .find((s) => s.track && s.track.kind === "video");
-    if (sender) {
-      sender.replaceTrack(newVideoTrack).catch(() => undefined);
-      return true;
+    const senders = pc.getSenders();
+    let replaced = false;
+
+    const newVideoTrack = stream.getVideoTracks()[0];
+    if (newVideoTrack) {
+      const videoSender = senders.find(
+        (s) => s.track && s.track.kind === "video"
+      );
+      if (videoSender) {
+        if (videoSender.track !== newVideoTrack) {
+          videoSender.replaceTrack(newVideoTrack).catch(() => undefined);
+        }
+        replaced = true;
+      }
     }
-    return false;
+
+    const newAudioTrack = stream.getAudioTracks()[0];
+    if (newAudioTrack) {
+      const audioSender = senders.find(
+        (s) => s.track && s.track.kind === "audio"
+      );
+      if (audioSender) {
+        if (audioSender.track !== newAudioTrack) {
+          audioSender.replaceTrack(newAudioTrack).catch(() => undefined);
+        }
+      }
+    }
+
+    return replaced;
   }, []);
 
   // Hanya host yang menginisiasi panggilan media agar tidak terjadi double-call / tabrakan

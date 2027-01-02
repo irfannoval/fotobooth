@@ -28,6 +28,11 @@ export interface CompositionTuning {
   eyeLineOffset: number;
 }
 
+export interface LightAdjust {
+  brightness: number;
+  contrast: number;
+}
+
 export interface BoothConfig {
   layout: StripLayout;
   mode: FrameMode;
@@ -47,6 +52,7 @@ export type PeerMessage =
   | { type: "ROOM_FULL" }
   | { type: "CONFIG"; config: BoothConfig }
   | { type: "READY"; ready: boolean }
+  | { type: "LIGHT_ADJUST"; light: LightAdjust }
   | { type: "PING"; t0: number }
   | { type: "PONG"; t0: number; t1: number }
   | {

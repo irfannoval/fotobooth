@@ -1,10 +1,19 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
-import { CameraOff, RefreshCw, SwitchCamera, Wifi } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  CameraOff,
+  Mic,
+  MicOff,
+  RefreshCw,
+  SwitchCamera,
+  Volume2,
+  Wifi,
+} from "lucide-react";
 import { BACKDROP_PRESETS, getFilterCss } from "@/lib/boothPresets";
-import type { BoothConfig, PeerRole } from "@/types/booth";
+import type { BoothConfig, LightAdjust, PeerRole } from "@/types/booth";
 import type { CameraStatus } from "@/hooks/useCamera";
+import { DEFAULT_LIGHT_ADJUST } from "@/hooks/useCamera";
 import type { PeerConnectionState } from "@/hooks/usePeerRoom";
 
 interface CameraViewProps {
@@ -17,11 +26,22 @@ interface CameraViewProps {
   peerState: PeerConnectionState;
   latencyMs: number;
   config: BoothConfig;
+  myLight?: LightAdjust;
+  partnerLight?: LightAdjust;
+  micEnabled?: boolean;
+  micError?: string | null;
+  onToggleMic?: () => void;
   myReady: boolean;
   partnerReady: boolean;
   onRetryCamera: () => void;
   onFlipCamera: () => void;
   children?: React.ReactNode;
+}
+
+function combineVideoFilter(baseCss: string, light: LightAdjust): string {
+  const lightCss = `brightness(${light.brightness}%) contrast(${light.contrast}%)`;
+  if (!baseCss || baseCss === "none") return lightCss;
+  return `${baseCss} ${lightCss}`;
 }
 
 export function CameraView({
@@ -34,6 +54,11 @@ export function CameraView({
   peerState,
   latencyMs,
   config,
+  myLight = DEFAULT_LIGHT_ADJUST,
+  partnerLight = DEFAULT_LIGHT_ADJUST,
+  micEnabled = false,
+  micError = null,
+  onToggleMic,
   myReady,
   partnerReady,
   onRetryCamera,
@@ -41,19 +66,50 @@ export function CameraView({
   children,
 }: CameraViewProps) {
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [audioBlocked, setAudioBlocked] = useState(false);
 
   useEffect(() => {
     const el = remoteVideoRef.current;
     if (!el) return;
-    if (remoteStream) {
-      el.srcObject = remoteStream;
-      el.play().catch(() => undefined);
-    } else {
+
+    if (!remoteStream) {
       el.srcObject = null;
+      setAudioBlocked(false);
+      return;
     }
+
+    el.srcObject = remoteStream;
+    const hasAudio = remoteStream.getAudioTracks().length > 0;
+
+    // Coba putar dengan suara; jika autoplay diblokir browser (Safari iOS / Chrome Android),
+    // putar tanpa suara dan tampilkan tombol "Ketuk untuk dengar".
+    el.muted = false;
+    el.play()
+      .then(() => {
+        setAudioBlocked(false);
+      })
+      .catch(() => {
+        el.muted = true;
+        el.play().catch(() => undefined);
+        if (hasAudio) {
+          setAudioBlocked(true);
+        }
+      });
   }, [remoteStream]);
 
-  const filterCss = getFilterCss(config.filter);
+  const handleEnableRemoteAudio = () => {
+    const el = remoteVideoRef.current;
+    if (!el) return;
+    el.muted = false;
+    el.play()
+      .then(() => setAudioBlocked(false))
+      .catch(() => undefined);
+  };
+
+  const baseFilterCss = getFilterCss(config.filter);
+  const localFilterCss = combineVideoFilter(baseFilterCss, myLight);
+  const remoteFilterCss = combineVideoFilter(baseFilterCss, partnerLight);
+
   const backdrop =
     BACKDROP_PRESETS.find((b) => b.id === config.backdrop) ??
     BACKDROP_PRESETS[0];
@@ -75,7 +131,7 @@ export function CameraView({
         playsInline
         muted
         style={{
-          filter: filterCss,
+          filter: localFilterCss,
           transform: facingMode === "user" ? "scaleX(-1)" : "none",
         }}
         className="w-full h-full object-cover"
@@ -110,7 +166,6 @@ export function CameraView({
             preserveAspectRatio="xMidYMid slice"
             className="h-full w-full opacity-55"
           >
-            {/* Oval kepala */}
             <ellipse
               cx="50"
               cy="44"
@@ -121,7 +176,6 @@ export function CameraView({
               strokeWidth="0.7"
               strokeDasharray="2.2 2"
             />
-            {/* Garis mata horizontal */}
             <line
               x1="12"
               y1="40"
@@ -158,16 +212,40 @@ export function CameraView({
         )}
       </div>
 
-      {/* Tombol ganti kamera depan/belakang */}
+      {/* Tombol mikrofon & ganti kamera */}
       {cameraStatus === "ready" && (
-        <button
-          type="button"
-          onClick={onFlipCamera}
-          title="Balik kamera"
-          className="absolute top-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm hover:bg-black/65 transition"
-        >
-          <SwitchCamera className="w-4 h-4" />
-        </button>
+        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+          {onToggleMic && (
+            <button
+              type="button"
+              onClick={onToggleMic}
+              title={micEnabled ? "Matikan mikrofon" : "Nyalakan mikrofon"}
+              aria-label={
+                micEnabled ? "Matikan mikrofon" : "Nyalakan mikrofon"
+              }
+              className={`flex h-8 w-8 items-center justify-center rounded-full backdrop-blur-sm transition cursor-pointer ${
+                micEnabled
+                  ? "bg-[#2f6f52] text-white hover:bg-[#275c44]"
+                  : "bg-black/45 text-white hover:bg-black/65"
+              }`}
+            >
+              {micEnabled ? (
+                <Mic className="w-4 h-4" />
+              ) : (
+                <MicOff className="w-4 h-4" />
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onFlipCamera}
+            title="Balik kamera"
+            aria-label="Balik kamera"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm hover:bg-black/65 transition cursor-pointer"
+          >
+            <SwitchCamera className="w-4 h-4" />
+          </button>
+        </div>
       )}
     </div>
   );
@@ -178,7 +256,7 @@ export function CameraView({
         ref={remoteVideoRef}
         autoPlay
         playsInline
-        style={{ filter: filterCss }}
+        style={{ filter: remoteFilterCss }}
         className="w-full h-full object-cover"
       />
 
@@ -202,6 +280,18 @@ export function CameraView({
               : "Menghubungkan ke pasangan..."}
           </p>
         </div>
+      )}
+
+      {/* Tombol "Ketuk untuk dengar" bila autoplay audio diblokir */}
+      {remoteStream && audioBlocked && (
+        <button
+          type="button"
+          onClick={handleEnableRemoteAudio}
+          className="absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 rounded-full bg-black/70 hover:bg-black/85 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur-sm shadow-md transition cursor-pointer"
+        >
+          <Volume2 className="w-3.5 h-3.5" />
+          Ketuk untuk dengar
+        </button>
       )}
 
       <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
@@ -240,6 +330,12 @@ export function CameraView({
           {children}
         </div>
       </div>
+
+      {micError && (
+        <div className="rounded-xl border border-[#e8d5b9] bg-[#fdf9f2] px-3.5 py-2 text-xs text-[#7c5c26]">
+          {micError}
+        </div>
+      )}
 
       {config.mode === "single" && config.layout !== "ldr-air" && (
         <div className="editorial-panel rounded-xl px-4 py-3 text-xs text-[#6e6860] leading-relaxed">

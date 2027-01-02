@@ -20,13 +20,14 @@ import {
   Loader2,
   RotateCcw,
   SlidersHorizontal,
+  Sun,
   Users,
 } from "lucide-react";
 import { CameraView } from "@/components/CameraView";
 import { Countdown } from "@/components/Countdown";
 import { StripCanvas } from "@/components/StripCanvas";
 import { TemplatePicker } from "@/components/TemplatePicker";
-import { useCamera } from "@/hooks/useCamera";
+import { DEFAULT_LIGHT_ADJUST, useCamera } from "@/hooks/useCamera";
 import { usePeerRoom } from "@/hooks/usePeerRoom";
 import {
   DEFAULT_BOOTH_CONFIG,
@@ -39,7 +40,13 @@ import {
 import {
   preloadSegmenter,
 } from "@/lib/segmentation";
-import type { BoothConfig, PeerMessage, PeerRole, RoomPhase } from "@/types/booth";
+import type {
+  BoothConfig,
+  LightAdjust,
+  PeerMessage,
+  PeerRole,
+  RoomPhase,
+} from "@/types/booth";
 
 function findNextEmptySlot(
   myPhotos: (string | undefined)[],
@@ -81,8 +88,14 @@ function RoomContent() {
   const [partnerPhotos, setPartnerPhotos] = useState<(string | undefined)[]>([]);
   const [segmenterReady, setSegmenterReady] = useState(false);
 
+  // Penyesuaian cahaya per pengguna (kecerahan & kontras 60–160%)
+  const [myLight, setMyLight] = useState<LightAdjust>(DEFAULT_LIGHT_ADJUST);
+  const [partnerLight, setPartnerLight] =
+    useState<LightAdjust>(DEFAULT_LIGHT_ADJUST);
+
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const configRef = useRef(config);
+  const myLightRef = useRef<LightAdjust>(myLight);
   const sendMessageRef = useRef<(msg: PeerMessage) => boolean>(() => false);
   const latencyRef = useRef(80);
   const myPhotosRef = useRef<(string | undefined)[]>([]);
@@ -96,6 +109,10 @@ function RoomContent() {
   useEffect(() => {
     configRef.current = config;
   }, [config]);
+
+  useEffect(() => {
+    myLightRef.current = myLight;
+  }, [myLight]);
 
   useEffect(() => {
     myPhotosRef.current = myPhotos;
@@ -161,7 +178,7 @@ function RoomContent() {
           setTimeout(() => setFlash(false), 360);
           setCountdownActive(false);
 
-          const raw = camera.captureFrame(0.86);
+          const raw = camera.captureFrame(0.86, myLightRef.current);
           if (!raw) {
             setPhase("camera");
             return;
@@ -226,6 +243,9 @@ function RoomContent() {
           break;
         case "READY":
           setPartnerReady(msg.ready);
+          break;
+        case "LIGHT_ADJUST":
+          setPartnerLight(msg.light);
           break;
         case "REQUEST_SHOT":
           // Jika host menerima permintaan jepret dari pasangan, langsung kirim aba-aba sinkron
@@ -310,12 +330,22 @@ function RoomContent() {
     latencyRef.current = peer.latencyMs;
   }, [peer.latencyMs]);
 
-  // Saat baru tersambung, host mengirim config awal agar kedua layar sinkron
+  // Saat baru tersambung, host mengirim config awal & masing-masing mengirim setelan cahaya agar preview sama
   useEffect(() => {
-    if (peer.state === "connected" && role === "host") {
-      peer.sendMessage({ type: "CONFIG", config: configRef.current });
+    if (peer.state === "connected") {
+      if (role === "host") {
+        peer.sendMessage({ type: "CONFIG", config: configRef.current });
+      }
+      peer.sendMessage({ type: "LIGHT_ADJUST", light: myLightRef.current });
     }
   }, [peer.state, role, peer.sendMessage]);
+
+  const handleLightChange = (next: LightAdjust) => {
+    setMyLight(next);
+    if (peer.state === "connected") {
+      peer.sendMessage({ type: "LIGHT_ADJUST", light: next });
+    }
+  };
 
   // Bersihkan timer saat unmount
   useEffect(() => {
@@ -621,6 +651,13 @@ function RoomContent() {
                 peerState={peer.state}
                 latencyMs={peer.latencyMs}
                 config={config}
+                myLight={myLight}
+                partnerLight={partnerLight}
+                micEnabled={camera.micEnabled}
+                micError={camera.micError}
+                onToggleMic={() => {
+                  camera.toggleMic();
+                }}
                 myReady={myReady}
                 partnerReady={partnerReady}
                 onRetryCamera={() => camera.startCamera()}
@@ -724,6 +761,74 @@ function RoomContent() {
                   <SlidersHorizontal className="w-4 h-4" />
                   {showEditor ? "Tutup Template" : "Template"}
                 </button>
+              </div>
+
+              {/* Penyesuaian cahaya per pengguna (kecerahan & kontras 60-160%) */}
+              <div className="editorial-panel rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 font-mono-strip text-[10px] uppercase tracking-[0.16em] text-[#171513]">
+                    <Sun className="w-3.5 h-3.5 text-[#7d1518]" />
+                    Penyesuaian Cahaya (Kamu)
+                  </div>
+                  <button
+                    type="button"
+                    disabled={
+                      myLight.brightness === 100 && myLight.contrast === 100
+                    }
+                    onClick={() => handleLightChange(DEFAULT_LIGHT_ADJUST)}
+                    className="text-[11px] font-medium text-[#6e6860] hover:text-[#171513] underline disabled:opacity-40 cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-x-5 gap-y-2.5">
+                  <label className="space-y-1">
+                    <div className="flex justify-between text-[11px] text-[#6e6860]">
+                      <span>Kecerahan</span>
+                      <span className="font-mono-strip text-[#171513]">
+                        {myLight.brightness}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={60}
+                      max={160}
+                      step={1}
+                      value={myLight.brightness}
+                      onChange={(e) =>
+                        handleLightChange({
+                          ...myLight,
+                          brightness: Number(e.target.value),
+                        })
+                      }
+                      className="w-full accent-[#1f1c1a]"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <div className="flex justify-between text-[11px] text-[#6e6860]">
+                      <span>Kontras</span>
+                      <span className="font-mono-strip text-[#171513]">
+                        {myLight.contrast}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={60}
+                      max={160}
+                      step={1}
+                      value={myLight.contrast}
+                      onChange={(e) =>
+                        handleLightChange({
+                          ...myLight,
+                          contrast: Number(e.target.value),
+                        })
+                      }
+                      className="w-full accent-[#1f1c1a]"
+                    />
+                  </label>
+                </div>
               </div>
 
               {/* Petunjuk singkat saat sudah siap */}
