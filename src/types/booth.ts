@@ -3,14 +3,16 @@ export type StripLayout =
   | "theater-show"
   | "spiderman"
   | "airmail"
-  | "polaroid-film";
+  | "polaroid-film"
+  | (string & {});
 export type FrameMode = "split" | "single";
 export type BackdropPreset =
   | "none"
   | "curtain"
   | "stars"
   | "checker"
-  | "curtain-dark";
+  | "curtain-dark"
+  | (string & {});
 export type FilterPreset = "normal" | "warm" | "bw" | "vintage" | "soft";
 export type RoomPhase =
   | "lobby"

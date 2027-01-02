@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useAdminCatalog } from "@/lib/adminStore";
 import {
   BACKDROP_PRESETS,
   DEFAULT_TUNING,
@@ -32,6 +33,10 @@ export function TemplatePicker({
     onChange({ ...config, [key]: value });
   };
 
+  const { catalog } = useAdminCatalog();
+  const allTemplates = [...STRIP_LAYOUTS, ...catalog.frames];
+  const allBackdrops = [...BACKDROP_PRESETS, ...catalog.backgrounds];
+
   const isDualColumn = config.layout === "ldr-air";
   const tuning = { ...DEFAULT_TUNING, ...(config.tuning ?? {}) };
 
@@ -55,12 +60,12 @@ export function TemplatePicker({
             01 · Template
           </span>
           <span className="font-mono-strip text-[10px] text-[#6e6860]">
-            {STRIP_LAYOUTS.length} PILIHAN
+            {allTemplates.length} PILIHAN
           </span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-          {STRIP_LAYOUTS.map((layout) => {
+          {allTemplates.map((layout) => {
             const active = config.layout === layout.id;
             return (
               <button
@@ -148,7 +153,7 @@ export function TemplatePicker({
               </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {BACKDROP_PRESETS.map((bg) => {
+              {allBackdrops.map((bg) => {
                 const active = config.backdrop === bg.id;
                 return (
                   <button

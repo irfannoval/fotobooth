@@ -10,6 +10,7 @@ import {
   Timer,
   Users,
 } from "lucide-react";
+import { useAdminCatalog } from "@/lib/adminStore";
 import { STRIP_LAYOUTS } from "@/lib/boothPresets";
 
 type TemplateFilter = "all" | "3" | "4" | "single";
@@ -35,6 +36,11 @@ export default function HomePage() {
   const [joinInput, setJoinInput] = useState("");
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState<TemplateFilter>("all");
+  const { catalog } = useAdminCatalog();
+  const allTemplates = useMemo(
+    () => [...STRIP_LAYOUTS, ...catalog.frames],
+    [catalog.frames]
+  );
 
   const handleCreateRoom = () => {
     setCreating(true);
@@ -50,12 +56,12 @@ export default function HomePage() {
   };
 
   const filteredTemplates = useMemo(() => {
-    if (filter === "3") return STRIP_LAYOUTS.filter((t) => t.shots === 3);
-    if (filter === "4") return STRIP_LAYOUTS.filter((t) => t.shots === 4);
+    if (filter === "3") return allTemplates.filter((t) => t.shots === 3);
+    if (filter === "4") return allTemplates.filter((t) => t.shots === 4);
     if (filter === "single")
-      return STRIP_LAYOUTS.filter((t) => t.slotMode === "stacked");
-    return STRIP_LAYOUTS;
-  }, [filter]);
+      return allTemplates.filter((t) => t.slotMode === "stacked");
+    return allTemplates;
+  }, [filter, allTemplates]);
 
   return (
     <div className="min-h-dvh flex flex-col bg-[#f5efe6] text-[#1f1c1a] overflow-x-clip">
@@ -400,6 +406,52 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* ===== 4.5. TESTIMONI PENGGUNA (muncul otomatis jika ada dari Admin Panel) ===== */}
+      {catalog.testimonials.length > 0 && (
+        <section className="mx-auto w-full max-w-6xl px-5 sm:px-8 pb-12 space-y-6">
+          <div className="text-center space-y-1.5">
+            <h2 className="font-cond text-3xl sm:text-4xl font-bold uppercase text-[#1f1c1a]">
+              Kata Mereka
+            </h2>
+            <p className="text-xs sm:text-sm text-[#6b6158]">
+              Hasil &amp; cerita dari pengguna Fotobooth LDR.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {catalog.testimonials.map((item) => (
+              <div
+                key={item.id}
+                className="editorial-panel rounded-2xl p-4 flex flex-col justify-between gap-3"
+              >
+                {item.photoSrc && (
+                  <div className="flex justify-center rounded-xl bg-[#f5efe6] p-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.photoSrc}
+                      alt={item.names}
+                      className="h-48 w-auto rounded-lg object-contain bg-white p-1 shadow-sm"
+                    />
+                  </div>
+                )}
+                <p className="text-sm text-[#1f1c1a] leading-relaxed">
+                  &ldquo;{item.message}&rdquo;
+                </p>
+                <div className="pt-2 border-t border-[#e8dcc8]">
+                  <div className="text-xs font-bold text-[#1f1c1a]">
+                    {item.names}
+                  </div>
+                  {item.cities && (
+                    <div className="font-mono-strip text-[10px] text-[#6b6158]">
+                      {item.cities}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* ===== 5. QUICK JOIN BAR (COMBO DEAL STYLE) ===== */}
       <section
         id="gabung"
@@ -467,6 +519,9 @@ export default function HomePage() {
             >
               Buat Room
             </button>
+            <Link href="/admin" className="hover:text-white transition">
+              Admin
+            </Link>
             <span className="inline-flex items-center gap-1 text-white/55">
               <Lock className="w-3 h-3" />
               P2P

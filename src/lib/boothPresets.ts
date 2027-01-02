@@ -229,12 +229,33 @@ export const POSE_PROMPTS = [
   "Bikin gaya kocak bareng 😄",
 ];
 
-export function getTemplateDef(layout: StripLayout): StripTemplateDef {
-  return STRIP_LAYOUTS.find((l) => l.id === layout) ?? STRIP_LAYOUTS[0];
+export function getTemplateDef(
+  layout: StripLayout,
+  customFrames?: StripTemplateDef[]
+): StripTemplateDef {
+  return (
+    STRIP_LAYOUTS.find((l) => l.id === layout) ??
+    customFrames?.find((l) => l.id === layout) ??
+    STRIP_LAYOUTS[0]
+  );
 }
 
-export function getShotsCount(layout: StripLayout): number {
-  return getTemplateDef(layout).shots;
+export function getBackdropDef(
+  backdropId: BackdropPreset,
+  customBackdrops?: BackdropPresetDef[]
+): BackdropPresetDef {
+  return (
+    BACKDROP_PRESETS.find((b) => b.id === backdropId) ??
+    customBackdrops?.find((b) => b.id === backdropId) ??
+    BACKDROP_PRESETS[0]
+  );
+}
+
+export function getShotsCount(
+  layout: StripLayout,
+  customFrames?: StripTemplateDef[]
+): number {
+  return getTemplateDef(layout, customFrames).shots;
 }
 
 export function getFilterCss(filter: FilterPreset): string {

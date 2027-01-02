@@ -1,6 +1,7 @@
+import { loadAdminCatalog } from "@/lib/adminStore";
 import {
-  BACKDROP_PRESETS,
   DEFAULT_TUNING,
+  getBackdropDef,
   getTemplateDef,
 } from "@/lib/boothPresets";
 import { detectEyesFromImage, median, type EyeMetrics } from "@/lib/faceAlign";
@@ -397,8 +398,9 @@ async function drawBackdrop(
     return { r: 245, g: 245, b: 245, lum: 245 };
   }
 
-  const preset =
-    BACKDROP_PRESETS.find((b) => b.id === backdropId) ?? BACKDROP_PRESETS[0];
+  const customCatalog =
+    typeof window !== "undefined" ? loadAdminCatalog() : undefined;
+  const preset = getBackdropDef(backdropId, customCatalog?.backgrounds);
 
   if (preset.imageSrc) {
     const bgImg = await loadBackdropImage(preset.imageSrc);
@@ -504,7 +506,9 @@ export async function composeStrip(
   options?: { solo?: boolean }
 ): Promise<string> {
   const isSolo = Boolean(options?.solo);
-  const template = getTemplateDef(config.layout);
+  const customCatalog =
+    typeof window !== "undefined" ? loadAdminCatalog() : undefined;
+  const template = getTemplateDef(config.layout, customCatalog?.frames);
   const tuning = { ...DEFAULT_TUNING, ...(config.tuning ?? {}) };
 
   const canvas = document.createElement("canvas");
