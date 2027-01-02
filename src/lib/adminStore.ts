@@ -183,3 +183,168 @@ export function readImageFileAsDataUrl(
     reader.readAsDataURL(file);
   });
 }
+
+export interface SlotTransparencyInfo {
+  index: number;
+  /** Persentase piksel transparan (alpha < 40) di dalam kotak slot (0..100) */
+  transparentPct: number;
+  /** Apakah slot sudah dianggap cukup transparan untuk ditempati foto (>= 70%) */
+  isClear: boolean;
+}
+
+export interface FrameTransparencyReport {
+  overallTransparentPct: number;
+  allClear: boolean;
+  slots: SlotTransparencyInfo[];
+}
+
+function loadCanvasImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Gagal memuat gambar frame."));
+    img.src = src;
+  });
+}
+
+/**
+ * Memeriksa apakah area lubang foto pada frame sudah transparan atau masih tertutup gambar/warna.
+ */
+export async function analyzeFrameSlots(
+  dataUrl: string,
+  slots: TemplateSlot[]
+): Promise<FrameTransparencyReport> {
+  if (slots.length === 0) {
+    return { overallTransparentPct: 0, allClear: false, slots: [] };
+  }
+
+  const img = await loadCanvasImage(dataUrl);
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    return { overallTransparentPct: 0, allClear: false, slots: [] };
+  }
+  ctx.drawImage(img, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data;
+
+  const results: SlotTransparencyInfo[] = slots.map((slot, index) => {
+    const sx = Math.max(0, Math.round(slot.x));
+    const sy = Math.max(0, Math.round(slot.y));
+    const sw = Math.min(w - sx, Math.round(slot.w));
+    const sh = Math.min(h - sy, Math.round(slot.h));
+    if (sw <= 0 || sh <= 0) {
+      return { index, transparentPct: 0, isClear: false };
+    }
+
+    let total = 0;
+    let transparent = 0;
+    const step = Math.max(1, Math.floor(Math.min(sw, sh) / 60));
+
+    for (let y = sy; y < sy + sh; y += step) {
+      for (let x = sx; x < sx + sw; x += step) {
+        const a = data[(y * w + x) * 4 + 3];
+        total++;
+        if (a < 40) transparent++;
+      }
+    }
+
+    const pct = total > 0 ? Math.round((transparent / total) * 100) : 0;
+    return {
+      index,
+      transparentPct: pct,
+      isClear: pct >= 70,
+    };
+  });
+
+  const avg =
+    results.reduce((acc, r) => acc + r.transparentPct, 0) / results.length;
+
+  return {
+    overallTransparentPct: Math.round(avg),
+    allClear: results.every((r) => r.isClear),
+    slots: results,
+  };
+}
+
+/**
+ * Mensterilkan area lubang foto pada frame menjadi transparan.
+ * - mode "rect": mengosongkan penuh setiap kotak slot (cocok untuk placeholder polos/foto/gradasi).
+ * - mode "color": hanya menghapus piksel warna mirip tengah slot / putih (menjaga stiker yang menjorok ke dalam).
+ */
+export async function sterilizeFrameSlots(
+  dataUrl: string,
+  slots: TemplateSlot[],
+  mode: "rect" | "color" = "rect",
+  tolerance = 38
+): Promise<string> {
+  const img = await loadCanvasImage(dataUrl);
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUrl;
+
+  ctx.drawImage(img, 0, 0, w, h);
+
+  if (mode === "rect") {
+    for (const slot of slots) {
+      ctx.clearRect(
+        Math.round(slot.x),
+        Math.round(slot.y),
+        Math.round(slot.w),
+        Math.round(slot.h)
+      );
+    }
+    return canvas.toDataURL("image/png");
+  }
+
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+
+  for (const slot of slots) {
+    const sx = Math.max(0, Math.round(slot.x));
+    const sy = Math.max(0, Math.round(slot.y));
+    const ex = Math.min(w, Math.round(slot.x + slot.w));
+    const ey = Math.min(h, Math.round(slot.y + slot.h));
+
+    const cx = Math.min(w - 1, Math.round((sx + ex) / 2));
+    const cy = Math.min(h - 1, Math.round((sy + ey) / 2));
+    const cIdx = (cy * w + cx) * 4;
+    const refR = d[cIdx];
+    const refG = d[cIdx + 1];
+    const refB = d[cIdx + 2];
+
+    for (let y = sy; y < ey; y++) {
+      for (let x = sx; x < ex; x++) {
+        const idx = (y * w + x) * 4;
+        const r = d[idx];
+        const g = d[idx + 1];
+        const b = d[idx + 2];
+
+        const dist = Math.hypot(r - refR, g - refG, b - refB);
+        const isNearWhite =
+          r >= 238 &&
+          g >= 236 &&
+          b >= 236 &&
+          Math.abs(r - g) < 14 &&
+          Math.abs(g - b) < 14;
+
+        if (dist <= tolerance || isNearWhite) {
+          d[idx + 3] = 0;
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return canvas.toDataURL("image/png");
+}

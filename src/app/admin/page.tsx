@@ -3,7 +3,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowLeft,
+  CheckCircle2,
   Download,
   ImagePlus,
   Layers,
@@ -11,17 +13,21 @@ import {
   LogOut,
   MessageSquareQuote,
   Plus,
+  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
 import {
+  analyzeFrameSlots,
   generateStackedSlots,
   readImageFileAsDataUrl,
   saveAdminCatalog,
+  sterilizeFrameSlots,
   useAdminCatalog,
   type AdminCatalog,
   type CustomBackdropItem,
   type CustomFrameItem,
+  type FrameTransparencyReport,
   type TestimonialItem,
 } from "@/lib/adminStore";
 import { BACKDROP_PRESETS, STRIP_LAYOUTS } from "@/lib/boothPresets";
@@ -58,6 +64,10 @@ export default function AdminPage() {
   const [bottomPct, setBottomPct] = useState(18);
   const [sidePct, setSidePct] = useState(12);
   const [gapPct, setGapPct] = useState(2.5);
+  const [frameReport, setFrameReport] =
+    useState<FrameTransparencyReport | null>(null);
+  const [originalFrameUrl, setOriginalFrameUrl] = useState<string | null>(null);
+  const [sterilizing, setSterilizing] = useState(false);
 
   // Form: Background
   const [bgLabel, setBgLabel] = useState("");
@@ -130,6 +140,25 @@ export default function AdminPage() {
     );
   }, [frameImg, frameShots, topPct, bottomPct, sidePct, gapPct]);
 
+  // Cek otomatis transparansi tiap kali gambar atau posisi kotak slot berubah
+  useEffect(() => {
+    if (!frameImg || previewSlots.length === 0) {
+      setFrameReport(null);
+      return;
+    }
+    let cancelled = false;
+    analyzeFrameSlots(frameImg.dataUrl, previewSlots)
+      .then((report) => {
+        if (!cancelled) setFrameReport(report);
+      })
+      .catch(() => {
+        if (!cancelled) setFrameReport(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [frameImg, previewSlots]);
+
   const handleUploadFrame = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -139,9 +168,38 @@ export default function AdminPage() {
         preserveTransparency: true,
       });
       setFrameImg(res);
+      setOriginalFrameUrl(res.dataUrl);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Gagal membaca PNG.");
+      showToast(err instanceof Error ? err.message : "Gagal membaca gambar.");
     }
+  };
+
+  const handleSterilizeFrame = async (mode: "color" | "rect") => {
+    if (!frameImg || previewSlots.length === 0) return;
+    setSterilizing(true);
+    try {
+      const cleaned = await sterilizeFrameSlots(
+        frameImg.dataUrl,
+        previewSlots,
+        mode
+      );
+      setFrameImg({ ...frameImg, dataUrl: cleaned });
+      showToast(
+        mode === "color"
+          ? "Area putih/polos di dalam slot berhasil disterilkan!"
+          : "Seluruh area kotak slot berhasil dikosongkan!"
+      );
+    } catch {
+      showToast("Gagal mensterilkan frame.");
+    } finally {
+      setSterilizing(false);
+    }
+  };
+
+  const handleRestoreOriginalFrame = () => {
+    if (!frameImg || !originalFrameUrl) return;
+    setFrameImg({ ...frameImg, dataUrl: originalFrameUrl });
+    showToast("Gambar dikembalikan ke file asli.");
   };
 
   const handleAddFrame = (e: React.FormEvent) => {
@@ -175,6 +233,8 @@ export default function AdminPage() {
       setFrameLabel("");
       setFrameDesc("");
       setFrameImg(null);
+      setOriginalFrameUrl(null);
+      setFrameReport(null);
       showToast("Frame strip baru berhasil ditambahkan!");
     } else {
       showToast("Penyimpanan browser penuh. Coba hapus item lama atau kompres PNG.");
@@ -627,14 +687,18 @@ export default function AdminPage() {
 
               <div className="space-y-2">
                 <label className="text-xs font-semibold text-[#1f1c1a] block">
-                  Upload PNG Frame (lubang foto transparan)
+                  Upload Frame (PNG / JPG / WebP)
                 </label>
                 <input
                   type="file"
-                  accept="image/png"
+                  accept="image/png,image/jpeg,image/webp"
                   onChange={handleUploadFrame}
                   className="block w-full text-xs text-[#6b6158] file:mr-3 file:rounded-full file:border-0 file:bg-[#1f1c1a] file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-[#38322e]"
                 />
+                <p className="text-[11px] text-[#6b6158]">
+                  Sistem akan otomatis memeriksa apakah lubang foto sudah
+                  transparan atau masih tertutup gambar/warna.
+                </p>
               </div>
 
               {frameImg && (
@@ -691,9 +755,95 @@ export default function AdminPage() {
                     </label>
                   </div>
 
-                  {/* Live slot preview */}
+                  {/* Status pengecekan transparansi & tombol sterilisasi */}
+                  {frameReport && (
+                    <div
+                      className={`rounded-xl border p-3 space-y-2.5 text-xs ${
+                        frameReport.allClear
+                          ? "border-[#b8dec9] bg-[#eef8f2] text-[#225c3e]"
+                          : "border-[#ecc6a0] bg-[#fff7ee] text-[#824d18]"
+                      }`}
+                    >
+                      <div className="flex items-start gap-2">
+                        {frameReport.allClear ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#2f6f52]" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#c77420]" />
+                        )}
+                        <div className="space-y-1 flex-1">
+                          <div className="font-semibold">
+                            {frameReport.allClear
+                              ? `Lubang foto sudah transparan (${frameReport.overallTransparentPct}%)`
+                              : `Lubang foto masih tertutup gambar/warna (transparan ${frameReport.overallTransparentPct}%)`}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 text-[10px]">
+                            {frameReport.slots.map((s) => (
+                              <span
+                                key={s.index}
+                                className={`rounded-full px-2 py-0.5 font-mono-strip ${
+                                  s.isClear
+                                    ? "bg-[#2f6f52]/15 text-[#225c3e]"
+                                    : "bg-[#c77420]/15 text-[#824d18]"
+                                }`}
+                              >
+                                #{s.index + 1}: {s.transparentPct}%
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {!frameReport.allClear && (
+                        <div className="space-y-2 pt-1">
+                          <p className="text-[11px] leading-relaxed">
+                            Posisikan kotak merah tepat di lubang foto memakai
+                            slider di atas, lalu pilih cara sterilisasi:
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={sterilizing}
+                              onClick={() => handleSterilizeFrame("color")}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[#1f1c1a] hover:bg-[#38322e] text-white px-3.5 py-1.5 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              Hapus Putih/Polos
+                            </button>
+                            <button
+                              type="button"
+                              disabled={sterilizing}
+                              onClick={() => handleSterilizeFrame("rect")}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[#824d18]/40 bg-white hover:bg-[#f5efe6] text-[#824d18] px-3.5 py-1.5 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                            >
+                              Kosongkan Penuh Slot
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {originalFrameUrl &&
+                        frameImg.dataUrl !== originalFrameUrl && (
+                          <button
+                            type="button"
+                            onClick={handleRestoreOriginalFrame}
+                            className="text-[11px] font-medium underline hover:opacity-75 cursor-pointer"
+                          >
+                            Kembalikan ke file asli
+                          </button>
+                        )}
+                    </div>
+                  )}
+
+                  {/* Live slot preview dengan latar kotak-kotak transparan */}
                   <div className="flex justify-center pt-1">
-                    <div className="relative w-40 bg-white rounded-lg overflow-hidden shadow border border-[#e2d8ca]">
+                    <div
+                      className="relative w-44 rounded-lg overflow-hidden shadow border border-[#e2d8ca]"
+                      style={{
+                        backgroundImage:
+                          "repeating-conic-gradient(#ddd7ce 0% 25%, #ffffff 0% 50%)",
+                        backgroundSize: "14px 14px",
+                      }}
+                    >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={frameImg.dataUrl}
@@ -709,7 +859,7 @@ export default function AdminPage() {
                             width: `${(s.w / frameImg.width) * 100}%`,
                             height: `${(s.h / frameImg.height) * 100}%`,
                           }}
-                          className="absolute bg-[#7d1518]/35 border border-[#7d1518] flex items-center justify-center text-[10px] font-bold text-[#7d1518]"
+                          className="absolute z-20 border-2 border-dashed border-[#7d1518] bg-[#7d1518]/12 flex items-center justify-center text-[10px] font-bold text-[#7d1518] pointer-events-none"
                         >
                           #{i + 1}
                         </div>
