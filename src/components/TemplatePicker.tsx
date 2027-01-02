@@ -33,7 +33,7 @@ export function TemplatePicker({
   };
 
   const isDualColumn = config.layout === "ldr-air";
-  const tuning = config.tuning ?? DEFAULT_TUNING;
+  const tuning = { ...DEFAULT_TUNING, ...(config.tuning ?? {}) };
 
   const updateTuning = <K extends keyof CompositionTuning>(
     key: K,
@@ -298,7 +298,7 @@ export function TemplatePicker({
                 />
               </label>
 
-              <label className="space-y-1 sm:col-span-2">
+              <label className="space-y-1">
                 <div className="flex justify-between text-[11px] text-[#6e6860]">
                   <span>Posisi garis mata</span>
                   <span className="font-mono-strip text-[#171513]">
@@ -319,6 +319,202 @@ export function TemplatePicker({
                   className="w-full accent-[#171513]"
                 />
               </label>
+
+              <label className="space-y-1">
+                <div className="flex justify-between text-[11px] text-[#6e6860]">
+                  <span>Anti-halo tepi (defringe)</span>
+                  <span className="font-mono-strip text-[#171513]">
+                    {Math.round(tuning.defringe * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  disabled={disabled}
+                  value={tuning.defringe}
+                  onChange={(e) =>
+                    updateTuning("defringe", parseFloat(e.target.value))
+                  }
+                  className="w-full accent-[#171513]"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <div className="flex justify-between text-[11px] text-[#6e6860]">
+                  <span>Harmonisasi cahaya</span>
+                  <span className="font-mono-strip text-[#171513]">
+                    {Math.round(tuning.harmonize * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  disabled={disabled}
+                  value={tuning.harmonize}
+                  onChange={(e) =>
+                    updateTuning("harmonize", parseFloat(e.target.value))
+                  }
+                  className="w-full accent-[#171513]"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <div className="flex justify-between text-[11px] text-[#6e6860]">
+                  <span>Light wrap tepi</span>
+                  <span className="font-mono-strip text-[#171513]">
+                    {Math.round(tuning.lightWrap * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  disabled={disabled}
+                  value={tuning.lightWrap}
+                  onChange={(e) =>
+                    updateTuning("lightWrap", parseFloat(e.target.value))
+                  }
+                  className="w-full accent-[#171513]"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <div className="flex justify-between text-[11px] text-[#6e6860]">
+                  <span>Kontras gabungan</span>
+                  <span className="font-mono-strip text-[#171513]">
+                    {Math.round(tuning.contrast * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.8}
+                  max={1.3}
+                  step={0.02}
+                  disabled={disabled}
+                  value={tuning.contrast}
+                  onChange={(e) =>
+                    updateTuning("contrast", parseFloat(e.target.value))
+                  }
+                  className="w-full accent-[#171513]"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <div className="flex justify-between text-[11px] text-[#6e6860]">
+                  <span>Kehangatan warna</span>
+                  <span className="font-mono-strip text-[#171513]">
+                    {tuning.warmth >= 0 ? "+" : ""}
+                    {Math.round(tuning.warmth * 100)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-0.25}
+                  max={0.25}
+                  step={0.01}
+                  disabled={disabled}
+                  value={tuning.warmth}
+                  onChange={(e) =>
+                    updateTuning("warmth", parseFloat(e.target.value))
+                  }
+                  className="w-full accent-[#171513]"
+                />
+              </label>
+            </div>
+
+            {/* Pilihan urutan layer saat bahu bersentuhan */}
+            {!solo && (
+              <div className="pt-1 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[#6e6860]">
+                  Layer depan
+                </span>
+                <div className="inline-flex rounded-lg bg-white border border-[#e6e1d9] p-0.5 gap-0.5">
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => updateTuning("frontLayer", "left")}
+                    className={`rounded-md px-2.5 py-1 text-[10px] font-semibold transition cursor-pointer ${
+                      tuning.frontLayer === "left"
+                        ? "bg-[#171513] text-white"
+                        : "text-[#6e6860] hover:text-[#171513]"
+                    }`}
+                  >
+                    Kiri di depan
+                  </button>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => updateTuning("frontLayer", "right")}
+                    className={`rounded-md px-2.5 py-1 text-[10px] font-semibold transition cursor-pointer ${
+                      tuning.frontLayer === "right"
+                        ? "bg-[#171513] text-white"
+                        : "text-[#6e6860] hover:text-[#171513]"
+                    }`}
+                  >
+                    Kanan di depan
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Rekomendasi praktis agar hasil hapus background terlihat realistis */}
+            <div className="rounded-lg bg-white/85 border border-[#e6e1d9] p-2.5 space-y-1.5 text-[11px] text-[#6e6860] leading-relaxed">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#171513]">
+                  Rekomendasi Kontras, Posisi &amp; Cahaya
+                </span>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() =>
+                    onChange({
+                      ...config,
+                      filter: "warm",
+                      backdrop:
+                        config.backdrop === "none" ? "curtain" : config.backdrop,
+                      tuning: {
+                        ...DEFAULT_TUNING,
+                        featherPx: 1.5,
+                        erodePx: 1,
+                        defringe: 0.92,
+                        harmonize: 0.72,
+                        lightWrap: 0.4,
+                        contrast: 1.05,
+                        warmth: 0.04,
+                      },
+                    })
+                  }
+                  className="shrink-0 rounded-full bg-[#171513] text-white px-2.5 py-0.5 text-[10px] font-semibold hover:bg-[#322e2b] transition cursor-pointer"
+                >
+                  Pakai Setelan Rapi
+                </button>
+              </div>
+              <ul className="list-disc pl-4 space-y-0.5">
+                <li>
+                  <strong className="text-[#171513]">Kontras latar:</strong>{" "}
+                  hindari baju hitam di <em>Tirai Hitam</em> atau hijab putih di{" "}
+                  <em>Tanpa BG</em>. <strong>Tirai Merah</strong> paling aman
+                  untuk baju gelap &amp; terang sekaligus.
+                </li>
+                <li>
+                  <strong className="text-[#171513]">Posisi:</strong> samakan
+                  jarak HP (±50 cm) dengan mata sejajar garis panduan. Geser{" "}
+                  <em>Jarak kiri–kanan</em> ke <strong>+2% s/d +5%</strong> bila
+                  bahu terlalu menumpuk.
+                </li>
+                <li>
+                  <strong className="text-[#171513]">Pencahayaan:</strong>{" "}
+                  pakai cahaya depan merata (bukan lampu belakang). Bila wajah
+                  kiri &amp; kanan timpang, naikkan slider{" "}
+                  <em>Harmonisasi cahaya</em> ke <strong>70–85%</strong> dan{" "}
+                  <em>Light wrap</em> ke <strong>35–50%</strong>.
+                </li>
+              </ul>
             </div>
           </div>
         </section>

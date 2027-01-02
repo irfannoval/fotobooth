@@ -1,12 +1,11 @@
 import {
   BACKDROP_PRESETS,
   DEFAULT_TUNING,
-  getFilterCss,
   getTemplateDef,
 } from "@/lib/boothPresets";
 import { detectEyesFromImage, median, type EyeMetrics } from "@/lib/faceAlign";
 import { segmentImageToCutoutCanvas } from "@/lib/segmentation";
-import type { BoothConfig } from "@/types/booth";
+import type { BoothConfig, FilterPreset } from "@/types/booth";
 
 const bgCache = new Map<string, HTMLImageElement>();
 
@@ -59,6 +58,54 @@ function drawCoverImage(
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
+/**
+ * Safari-safe soft blur dengan downscale-upscale bilinear dua tahap.
+ * Menghasilkan bokeh latar yang mulus di Chrome Android maupun Safari iPhone
+ * tanpa bergantung pada ctx.filter.
+ */
+function drawBlurredCover(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  blurFactor = 10
+) {
+  const bw = Math.max(16, Math.round(w / blurFactor));
+  const bh = Math.max(16, Math.round(h / blurFactor));
+
+  const tmp = document.createElement("canvas");
+  tmp.width = bw;
+  tmp.height = bh;
+  const tctx = tmp.getContext("2d");
+  if (!tctx) {
+    drawCoverImage(ctx, img, img.naturalWidth, img.naturalHeight, x, y, w, h);
+    return;
+  }
+
+  tctx.imageSmoothingEnabled = true;
+  tctx.imageSmoothingQuality = "high";
+  drawCoverImage(tctx, img, img.naturalWidth, img.naturalHeight, 0, 0, bw, bh);
+
+  // Tahap kedua untuk hasil bokeh lembut tanpa artefak kotak
+  const tmp2 = document.createElement("canvas");
+  tmp2.width = Math.max(24, Math.round(bw * 1.6));
+  tmp2.height = Math.max(24, Math.round(bh * 1.6));
+  const t2ctx = tmp2.getContext("2d");
+  if (t2ctx) {
+    t2ctx.imageSmoothingEnabled = true;
+    t2ctx.imageSmoothingQuality = "high";
+    t2ctx.drawImage(tmp, 0, 0, tmp2.width, tmp2.height);
+  }
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(t2ctx ? tmp2 : tmp, x, y, w, h);
+  ctx.restore();
+}
+
 interface RgbStats {
   r: number;
   g: number;
@@ -82,10 +129,10 @@ function sampleBackdropStats(
   const sh = Math.max(1, Math.round(h * 0.76));
   const data = ctx.getImageData(sx, sy, sw, sh).data;
 
-  let sr = 0;
-  let sg = 0;
-  let sb = 0;
-  let count = 0;
+  let sr = 0,
+    sg = 0,
+    sb = 0,
+    count = 0;
   const step = Math.max(4, Math.floor((sw * sh) / 900)) * 4;
 
   for (let i = 0; i < data.length; i += step) {
@@ -103,28 +150,56 @@ function sampleBackdropStats(
 }
 
 /**
- * Hitung rata-rata warna & kecerahan hanya dari piksel solid (opaque) subjek.
+ * Sampling kecerahan & warna di AREA WAJAH (berdasarkan mata dari FaceDetector)
+ * agar warna baju hitam / hijab putih tidak mengacaukan perhitungan eksposur wajah!
  */
-function sampleSubjectStats(canvas: HTMLCanvasElement): RgbStats {
+function sampleFaceRegionStats(
+  canvas: HTMLCanvasElement,
+  eyes: EyeMetrics | null
+): RgbStats {
   const ctx = canvas.getContext("2d");
-  if (!ctx) return { r: 150, g: 140, b: 130, lum: 142 };
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  if (!ctx) return { r: 155, g: 138, b: 126, lum: 142 };
 
-  let sr = 0;
-  let sg = 0;
-  let sb = 0;
-  let count = 0;
-  const step = Math.max(4, Math.floor((canvas.width * canvas.height) / 1400)) * 4;
+  const w = canvas.width;
+  const h = canvas.height;
 
-  for (let i = 0; i < data.length; i += step) {
-    if (data[i + 3] < 200) continue;
-    sr += data[i];
-    sg += data[i + 1];
-    sb += data[i + 2];
+  // Gunakan kotak wajah di bawah garis mata bila deteksi tersedia
+  let sx = Math.round(w * 0.28);
+  let sy = Math.round(h * 0.22);
+  let sw = Math.round(w * 0.44);
+  let sh = Math.round(h * 0.36);
+
+  if (eyes) {
+    const faceR = eyes.eyeDistance * 0.95;
+    sx = Math.max(0, Math.round(eyes.eyeCenterX - faceR));
+    sy = Math.max(0, Math.round(eyes.eyeCenterY - faceR * 0.25));
+    sw = Math.min(w - sx, Math.max(16, Math.round(faceR * 2)));
+    sh = Math.min(h - sy, Math.max(16, Math.round(faceR * 1.9)));
+  }
+
+  const data = ctx.getImageData(sx, sy, sw, sh).data;
+  let sr = 0,
+    sg = 0,
+    sb = 0,
+    count = 0;
+
+  for (let i = 0; i < data.length; i += 16) {
+    if (data[i + 3] < 210) continue;
+    const r = data[i],
+      g = data[i + 1],
+      b = data[i + 2];
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    // Abaikan bayangan sangat pekat (rambut hitam) atau pantulan flash ekstrem
+    if (lum < 35 || lum > 242) continue;
+    sr += r;
+    sg += g;
+    sb += b;
     count++;
   }
 
-  if (count === 0) return { r: 150, g: 140, b: 130, lum: 142 };
+  if (count < 10) {
+    return { r: 155, g: 138, b: 126, lum: 142 };
+  }
   const r = sr / count;
   const g = sg / count;
   const b = sb / count;
@@ -132,12 +207,23 @@ function sampleSubjectStats(canvas: HTMLCanvasElement): RgbStats {
 }
 
 /**
- * Samakan kecerahan dan white balance subjek secara halus ke warna ambient latar.
- * Blend dibuat lembut (max ~32%) supaya warna kulit tetap natural dan sehat.
+ * Harmonisasi warna, kecerahan, white balance, dan kontras subjek secara cerdas:
+ * 1. Menyamakan eksposur WAJAH kedua orang ke target bersama (cross-person matching)
+ * 2. Menyesuaikan ambient white balance secara halus ke latar belakang
+ * 3. Mengaplikasikan light wrap lembut pada tepi siluet agar tidak terlihat seperti stiker
  */
-function matchSubjectLighting(
+function harmonizeSubjectCanvas(
   srcCanvas: HTMLCanvasElement,
-  bgStats: RgbStats
+  subjStats: RgbStats,
+  targetFaceLum: number,
+  bgStats: RgbStats,
+  opts: {
+    harmonize: number;
+    lightWrap: number;
+    contrast: number;
+    warmth: number;
+    isNoBg: boolean;
+  }
 ): HTMLCanvasElement {
   const w = srcCanvas.width;
   const h = srcCanvas.height;
@@ -148,33 +234,153 @@ function matchSubjectLighting(
   if (!ctx) return srcCanvas;
 
   ctx.drawImage(srcCanvas, 0, 0);
-  const subj = sampleSubjectStats(out);
-
-  // Target kecerahan lembut (sedikit lebih terang daripada latar agar wajah tetap hidup)
-  const targetLum = Math.max(105, Math.min(205, bgStats.lum * 0.65 + subj.lum * 0.35));
-  const lumRatio = Math.max(0.84, Math.min(1.18, targetLum / Math.max(45, subj.lum)));
-
-  // White balance shift dari warna latar (sangat halus)
-  const bgAvg = Math.max(1, (bgStats.r + bgStats.g + bgStats.b) / 3);
-  const wbStrength = 0.22;
-  const gainR = Math.max(0.9, Math.min(1.12, 1 + (bgStats.r / bgAvg - 1) * wbStrength));
-  const gainG = Math.max(0.92, Math.min(1.08, 1 + (bgStats.g / bgAvg - 1) * wbStrength));
-  const gainB = Math.max(0.88, Math.min(1.12, 1 + (bgStats.b / bgAvg - 1) * wbStrength));
-
-  const mR = lumRatio * gainR;
-  const mG = lumRatio * gainG;
-  const mB = lumRatio * gainB;
 
   const imgData = ctx.getImageData(0, 0, w, h);
   const d = imgData.data;
+
+  // Hitung faktor kecerahan ke target bersama (dijaga aman agar kulit tetap hidup)
+  const hAmt = Math.max(0, Math.min(1, opts.harmonize));
+  const rawLumRatio = targetFaceLum / Math.max(55, subjStats.lum);
+  const clampedLumRatio = Math.max(0.8, Math.min(1.25, rawLumRatio));
+  const lumRatio = 1 + (clampedLumRatio - 1) * hAmt;
+
+  // White balance shift halus ke ambient latar (skip jika tanpa BG)
+  const bgAvg = Math.max(1, (bgStats.r + bgStats.g + bgStats.b) / 3);
+  const wbStrength = opts.isNoBg ? 0 : 0.26 * hAmt;
+  const gainR = Math.max(
+    0.88,
+    Math.min(1.16, 1 + (bgStats.r / bgAvg - 1) * wbStrength + opts.warmth * 0.28)
+  );
+  const gainG = Math.max(
+    0.92,
+    Math.min(1.1, 1 + (bgStats.g / bgAvg - 1) * wbStrength + opts.warmth * 0.06)
+  );
+  const gainB = Math.max(
+    0.84,
+    Math.min(1.16, 1 + (bgStats.b / bgAvg - 1) * wbStrength - opts.warmth * 0.28)
+  );
+
+  const c = Math.max(0.75, Math.min(1.35, opts.contrast));
+
   for (let i = 0; i < d.length; i += 4) {
     if (d[i + 3] === 0) continue;
-    d[i] = Math.min(255, Math.max(0, Math.round(d[i] * mR)));
-    d[i + 1] = Math.min(255, Math.max(0, Math.round(d[i + 1] * mG)));
-    d[i + 2] = Math.min(255, Math.max(0, Math.round(d[i + 2] * mB)));
+
+    let r = d[i] * lumRatio * gainR;
+    let g = d[i + 1] * lumRatio * gainG;
+    let b = d[i + 2] * lumRatio * gainB;
+
+    // Gentle S-curve contrast centered on mid-tone
+    r = (r - 128) * c + 128;
+    g = (g - 128) * c + 128;
+    b = (b - 128) * c + 128;
+
+    // Light wrap halus pada piksel tepi semi-transparan agar menyatu dengan cahaya latar
+    const a = d[i + 3] / 255;
+    if (!opts.isNoBg && opts.lightWrap > 0.01 && a > 0.05 && a < 0.92) {
+      const wrapMix = (1 - a) * opts.lightWrap * 0.55;
+      r = r * (1 - wrapMix) + bgStats.r * wrapMix;
+      g = g * (1 - wrapMix) + bgStats.g * wrapMix;
+      b = b * (1 - wrapMix) + bgStats.b * wrapMix;
+    }
+
+    d[i] = r < 0 ? 0 : r > 255 ? 255 : Math.round(r);
+    d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : Math.round(g);
+    d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : Math.round(b);
   }
+
   ctx.putImageData(imgData, 0, 0);
+
+  // Inner soft rim glow (Ambient Light Wrap 2-pass) agar siluet rambut/bahu menyatu dengan latar
+  if (!opts.isNoBg && opts.lightWrap > 0.04) {
+    const rimCanvas = document.createElement("canvas");
+    rimCanvas.width = w;
+    rimCanvas.height = h;
+    const rctx = rimCanvas.getContext("2d");
+    if (rctx) {
+      // Buat siluet terbalik (bagian luar di sekitar tepi)
+      rctx.fillStyle = `rgb(${Math.round(bgStats.r)}, ${Math.round(
+        bgStats.g
+      )}, ${Math.round(bgStats.b)})`;
+      rctx.fillRect(0, 0, w, h);
+      rctx.globalCompositeOperation = "destination-out";
+      rctx.drawImage(out, 0, 0);
+
+      // Gambar rim tipis masuk ke dalam tepi subjek (source-atop)
+      ctx.save();
+      ctx.globalCompositeOperation = "source-atop";
+      ctx.globalAlpha = Math.min(0.45, opts.lightWrap * 0.42);
+      // Offset 4 arah kecil agar Safari juga mendapat light wrap merata tanpa ctx.filter
+      const o = Math.max(1, Math.round(Math.min(w, h) * 0.006));
+      ctx.drawImage(rimCanvas, -o, 0);
+      ctx.drawImage(rimCanvas, o, 0);
+      ctx.drawImage(rimCanvas, 0, -o);
+      ctx.drawImage(rimCanvas, 0, o);
+      ctx.restore();
+    }
+  }
+
   return out;
+}
+
+/**
+ * Terapkan filter strip (normal/warm/bw/vintage/soft) per piksel di area slot.
+ * Dipakai agar Chrome Android & Safari iPhone menghasilkan warna yang 100% IDENTIK.
+ */
+function applyFilterPresetPixels(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  filter: FilterPreset
+) {
+  if (filter === "normal") return;
+
+  const rx = Math.max(0, Math.round(x));
+  const ry = Math.max(0, Math.round(y));
+  const rw = Math.min(ctx.canvas.width - rx, Math.round(w));
+  const rh = Math.min(ctx.canvas.height - ry, Math.round(h));
+  if (rw <= 0 || rh <= 0) return;
+
+  const imgData = ctx.getImageData(rx, ry, rw, rh);
+  const d = imgData.data;
+
+  for (let i = 0; i < d.length; i += 4) {
+    let r = d[i];
+    let g = d[i + 1];
+    let b = d[i + 2];
+
+    if (filter === "bw") {
+      const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+      const v = (gray - 128) * 1.12 + 130;
+      r = g = b = v;
+    } else if (filter === "warm") {
+      // Sepia ringan + saturasi hangat + brightness lembut
+      const sr = r * 0.88 + g * 0.16 + b * 0.04;
+      const sg = r * 0.06 + g * 0.89 + b * 0.04;
+      const sb = r * 0.04 + g * 0.08 + b * 0.78;
+      r = (sr - 128) * 1.03 + 131;
+      g = (sg - 128) * 1.03 + 130;
+      b = (sb - 128) * 1.02 + 127;
+    } else if (filter === "vintage") {
+      const sr = r * 0.82 + g * 0.22 + b * 0.08;
+      const sg = r * 0.1 + g * 0.8 + b * 0.08;
+      const sb = r * 0.08 + g * 0.14 + b * 0.68;
+      r = (sr - 128) * 0.92 + 126;
+      g = (sg - 128) * 0.92 + 124;
+      b = (sb - 128) * 0.9 + 122;
+    } else if (filter === "soft") {
+      r = (r - 128) * 0.91 + 135;
+      g = (g - 128) * 0.91 + 135;
+      b = (b - 128) * 0.91 + 136;
+    }
+
+    d[i] = r < 0 ? 0 : r > 255 ? 255 : Math.round(r);
+    d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : Math.round(g);
+    d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : Math.round(b);
+  }
+
+  ctx.putImageData(imgData, rx, ry);
 }
 
 async function drawBackdrop(
@@ -186,7 +392,6 @@ async function drawBackdrop(
   h: number
 ): Promise<RgbStats> {
   if (backdropId === "none") {
-    // Mode Tanpa Background: biarkan bersih polos putih tanpa blur/vignette
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(x, y, w, h);
     return { r: 245, g: 245, b: 245, lum: 245 };
@@ -198,34 +403,20 @@ async function drawBackdrop(
   if (preset.imageSrc) {
     const bgImg = await loadBackdropImage(preset.imageSrc);
     if (bgImg) {
-      ctx.save();
-      // Blur ringan agar depth-of-field foto terlihat alami seperti kamera asli
-      ctx.filter = "blur(4px)";
-      const pad = 12;
-      drawCoverImage(
-        ctx,
-        bgImg,
-        bgImg.naturalWidth,
-        bgImg.naturalHeight,
-        x - pad,
-        y - pad,
-        w + pad * 2,
-        h + pad * 2
-      );
-      ctx.restore();
+      drawBlurredCover(ctx, bgImg, x, y, w, h, 9);
 
-      // Subtle vignette lembut supaya fokus mata tetap ke kedua orang
+      // Vignette lembut agar kedua orang menonjol alami
       ctx.save();
       const vig = ctx.createRadialGradient(
         x + w * 0.5,
-        y + h * 0.48,
-        w * 0.18,
+        y + h * 0.45,
+        w * 0.16,
         x + w * 0.5,
         y + h * 0.5,
         Math.max(w, h) * 0.72
       );
       vig.addColorStop(0, "rgba(0,0,0,0)");
-      vig.addColorStop(1, "rgba(18,14,12,0.22)");
+      vig.addColorStop(1, "rgba(18,12,10,0.24)");
       ctx.fillStyle = vig;
       ctx.fillRect(x, y, w, h);
       ctx.restore();
@@ -234,7 +425,6 @@ async function drawBackdrop(
     }
   }
 
-  // Fallback gradient bila preset tidak memiliki gambar
   const grad = ctx.createLinearGradient(x, y, x + w, y + h);
   grad.addColorStop(0, preset.colors[0]);
   if (preset.colors[2]) {
@@ -250,7 +440,7 @@ async function drawBackdrop(
 
 /**
  * Gambar satu orang di posisi & skala yang sudah disamakan berdasarkan garis mata
- * serta menempel rapi ke tepi bawah slot (tidak melayang).
+ * serta menempel rapi ke tepi bawah slot (tidak melayang) + bayangan 2 lapis lembut.
  */
 function drawAlignedPerson(
   ctx: CanvasRenderingContext2D,
@@ -263,7 +453,8 @@ function drawAlignedPerson(
   slotH: number,
   anchorXRatio: number,
   targetEyeLineY: number,
-  shadowOffsetX: number
+  shadowOffsetX: number,
+  withShadow: boolean
 ) {
   const pw = personCanvas.width;
   const ph = personCanvas.height;
@@ -271,30 +462,38 @@ function drawAlignedPerson(
   const dw = pw * sharedScale;
   const dh = ph * sharedScale;
 
-  // Pusat horizontal berdasarkan titik tengah kedua mata (fallback ke tengah gambar)
   const eyeX = eyes ? eyes.eyeCenterX * sharedScale : dw * 0.5;
   const eyeY = eyes ? eyes.eyeCenterY * sharedScale : dh * 0.4;
 
   const anchorX = slotX + slotW * anchorXRatio;
   const dx = anchorX - eyeX;
 
-  // Samakan garis mata, tapi pastikan badan tetap menempel ke tepi bawah frame
   let dy = targetEyeLineY - eyeY;
   const slotBottom = slotY + slotH;
   if (dy + dh < slotBottom + 2) {
     dy = slotBottom + 2 - dh;
   }
 
-  // Bayangan lembut di belakang subjek agar menyatu dengan latar
-  ctx.save();
-  ctx.shadowColor = "rgba(20, 14, 10, 0.34)";
-  ctx.shadowBlur = Math.round(slotW * 0.048);
-  ctx.shadowOffsetX = shadowOffsetX;
-  ctx.shadowOffsetY = Math.round(slotH * 0.014);
-  ctx.drawImage(personCanvas, dx, dy, dw, dh);
-  ctx.restore();
+  if (withShadow) {
+    // Bayangan ambient lebar
+    ctx.save();
+    ctx.shadowColor = "rgba(18, 12, 10, 0.26)";
+    ctx.shadowBlur = Math.round(slotW * 0.065);
+    ctx.shadowOffsetX = shadowOffsetX;
+    ctx.shadowOffsetY = Math.round(slotH * 0.018);
+    ctx.drawImage(personCanvas, dx, dy, dw, dh);
+    ctx.restore();
 
-  // Pass utama tanpa shadow agar tepi wajah tetap tajam
+    // Bayangan kontak lebih rapat agar terlihat berpijak di latar yang sama
+    ctx.save();
+    ctx.shadowColor = "rgba(15, 10, 8, 0.30)";
+    ctx.shadowBlur = Math.round(slotW * 0.022);
+    ctx.shadowOffsetX = Math.round(shadowOffsetX * 0.5);
+    ctx.shadowOffsetY = Math.round(slotH * 0.008);
+    ctx.drawImage(personCanvas, dx, dy, dw, dh);
+    ctx.restore();
+  }
+
   ctx.drawImage(personCanvas, dx, dy, dw, dh);
 }
 
@@ -306,8 +505,7 @@ export async function composeStrip(
 ): Promise<string> {
   const isSolo = Boolean(options?.solo);
   const template = getTemplateDef(config.layout);
-  const filterCss = getFilterCss(config.filter);
-  const tuning = config.tuning ?? DEFAULT_TUNING;
+  const tuning = { ...DEFAULT_TUNING, ...(config.tuning ?? {}) };
 
   const canvas = document.createElement("canvas");
   canvas.width = template.width;
@@ -315,7 +513,6 @@ export async function composeStrip(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas context tidak tersedia");
 
-  // Background putih dasar di belakang lubang transparan
   ctx.fillStyle = "#FFFFFF";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -337,7 +534,6 @@ export async function composeStrip(
   ]);
 
   if (template.slotMode === "dual-column") {
-    // Template LDR Air: 3 slot kiri untuk pembuat room, 3 slot kanan untuk pasangan
     const leftSlots = template.leftSlots ?? [];
     const rightSlots = template.rightSlots ?? [];
     const bleed = 3;
@@ -362,7 +558,6 @@ export async function composeStrip(
           lSlot.w + bleed * 2,
           lSlot.h + bleed * 2
         );
-        ctx.filter = filterCss;
         const img = hostImgs[i];
         if (img) {
           drawCoverImage(
@@ -376,6 +571,14 @@ export async function composeStrip(
             lSlot.h + bleed * 2
           );
         }
+        applyFilterPresetPixels(
+          ctx,
+          lSlot.x - bleed,
+          lSlot.y - bleed,
+          lSlot.w + bleed * 2,
+          lSlot.h + bleed * 2,
+          config.filter
+        );
         ctx.restore();
       }
 
@@ -398,7 +601,6 @@ export async function composeStrip(
           rSlot.w + bleed * 2,
           rSlot.h + bleed * 2
         );
-        ctx.filter = filterCss;
         const img = isSolo ? hostImgs[i] : guestImgs[i];
         if (img) {
           drawCoverImage(
@@ -412,6 +614,14 @@ export async function composeStrip(
             rSlot.h + bleed * 2
           );
         }
+        applyFilterPresetPixels(
+          ctx,
+          rSlot.x - bleed,
+          rSlot.y - bleed,
+          rSlot.w + bleed * 2,
+          rSlot.h + bleed * 2,
+          config.filter
+        );
         ctx.restore();
       }
     }
@@ -420,11 +630,10 @@ export async function composeStrip(
     const bleed = 2;
 
     if (config.mode === "single") {
-      // 1. Segmentasi multiclass + erode + feather + defringe (di-cache per foto)
       const cutoutOpts = {
         erodePx: tuning.erodePx,
         featherPx: tuning.featherPx,
-        defringeStrength: 0.92,
+        defringeStrength: tuning.defringe,
       };
 
       const loadRawCutout = async (src: string) => {
@@ -444,28 +653,33 @@ export async function composeStrip(
       const [hostCutouts, guestCutouts, hostEyesList, guestEyesList] =
         await Promise.all([
           Promise.all(validHostSrcs.map(loadRawCutout)),
-          Promise.all(validGuestSrcs.map(loadRawCutout)),
+          Promise.all(isSolo ? [] : validGuestSrcs.map(loadRawCutout)),
           Promise.all(
             hostImgs.map((img, i) =>
-              img && validHostSrcs[i] && !validHostSrcs[i].startsWith("data:image/svg+xml")
+              img &&
+              validHostSrcs[i] &&
+              !validHostSrcs[i].startsWith("data:image/svg+xml")
                 ? detectEyesFromImage(img, validHostSrcs[i])
                 : Promise.resolve(null)
             )
           ),
           Promise.all(
-            guestImgs.map((img, i) =>
-              img && validGuestSrcs[i] && !validGuestSrcs[i].startsWith("data:image/svg+xml")
-                ? detectEyesFromImage(img, validGuestSrcs[i])
-                : Promise.resolve(null)
-            )
+            isSolo
+              ? []
+              : guestImgs.map((img, i) =>
+                  img &&
+                  validGuestSrcs[i] &&
+                  !validGuestSrcs[i].startsWith("data:image/svg+xml")
+                    ? detectEyesFromImage(img, validGuestSrcs[i])
+                    : Promise.resolve(null)
+                )
           ),
         ]);
 
-      // 2. Hitung SATU skala konsisten per orang dari median jarak mata semua pose
       const refSlot = slots[0];
       const slotW = refSlot.w + bleed * 2;
       const slotH = refSlot.h + bleed * 2;
-      const targetEyeDist = slotW * 0.125 * tuning.scale;
+      const targetEyeDist = slotW * 0.122 * tuning.scale;
 
       const hostEyeDists = hostEyesList
         .map((e) => e?.eyeDistance)
@@ -477,14 +691,13 @@ export async function composeStrip(
       const hostMedianEyeDist = median(hostEyeDists);
       const guestMedianEyeDist = median(guestEyeDists);
 
-      // Fallback proporsional jika wajah tidak terdeteksi pada semua foto
       const defaultScaleFor = (c: HTMLCanvasElement | null) =>
-        c ? (slotH / Math.max(1, c.height)) * 1.02 * tuning.scale : 1;
+        c ? (slotH / Math.max(1, c.height)) * 0.98 * tuning.scale : 1;
 
       const clampScale = (s: number, c: HTMLCanvasElement | null) => {
         if (!c) return s;
-        const minS = (slotH / Math.max(1, c.height)) * 0.72;
-        const maxS = (slotW / Math.max(1, c.width)) * 1.65;
+        const minS = (slotH / Math.max(1, c.height)) * 0.7;
+        const maxS = (slotW / Math.max(1, c.width)) * 1.55;
         return Math.max(minS, Math.min(maxS, s));
       };
 
@@ -502,6 +715,8 @@ export async function composeStrip(
           )
         : defaultScaleFor(guestCutouts.find(Boolean)?.canvas ?? null);
 
+      const isNoBg = config.backdrop === "none";
+
       for (let i = 0; i < template.shots; i++) {
         const slot = slots[i];
         if (!slot) continue;
@@ -515,84 +730,117 @@ export async function composeStrip(
         ctx.rect(sx, sy, sw, sh);
         ctx.clip();
 
-        // Latar belakang foto asli + blur ringan
         const bgStats = await drawBackdrop(ctx, config.backdrop, sx, sy, sw, sh);
 
-        ctx.filter = filterCss;
-
-        const targetEyeLineY = sy + sh * (0.39 + tuning.eyeLineOffset);
+        const targetEyeLineY = sy + sh * (0.4 + tuning.eyeLineOffset);
         const leftAnchor = Math.max(
           0.18,
-          Math.min(0.42, 0.30 - tuning.horizontalOffset)
+          Math.min(0.42, 0.29 - tuning.horizontalOffset)
         );
         const rightAnchor = Math.max(
           0.58,
-          Math.min(0.82, 0.70 + tuning.horizontalOffset)
+          Math.min(0.82, 0.71 + tuning.horizontalOffset)
         );
 
         const hCut = hostCutouts[i]?.canvas ?? null;
         const gCut = isSolo ? null : (guestCutouts[i]?.canvas ?? null);
-        const isNoBg = config.backdrop === "none";
 
-        if (isSolo) {
-          if (hCut) {
-            const prepared = isNoBg
-              ? hCut
-              : matchSubjectLighting(hCut, bgStats);
-            drawAlignedPerson(
-              ctx,
-              prepared,
-              hostEyesList[i],
-              hostSharedScale,
-              sx,
-              sy,
-              sw,
-              sh,
-              0.5,
-              targetEyeLineY,
-              isNoBg ? 0 : Math.round(sw * 0.01)
-            );
-          }
-        } else {
-          if (hCut) {
-            const preparedHost = isNoBg
-              ? hCut
-              : matchSubjectLighting(hCut, bgStats);
-            drawAlignedPerson(
-              ctx,
-              preparedHost,
-              hostEyesList[i],
-              hostSharedScale,
-              sx,
-              sy,
-              sw,
-              sh,
-              leftAnchor,
-              targetEyeLineY,
-              isNoBg ? 0 : Math.round(sw * 0.01)
-            );
-          }
+        // Sampling kecerahan di AREA WAJAH (bukan baju/hijab)
+        const hFaceStats = hCut
+          ? sampleFaceRegionStats(hCut, hostEyesList[i] ?? null)
+          : null;
+        const gFaceStats = gCut
+          ? sampleFaceRegionStats(gCut, guestEyesList[i] ?? null)
+          : null;
 
-          if (gCut) {
-            const preparedGuest = isNoBg
-              ? gCut
-              : matchSubjectLighting(gCut, bgStats);
-            drawAlignedPerson(
-              ctx,
-              preparedGuest,
-              guestEyesList[i],
-              guestSharedScale,
-              sx,
-              sy,
-              sw,
-              sh,
-              rightAnchor,
-              targetEyeLineY,
-              isNoBg ? 0 : -Math.round(sw * 0.01)
-            );
-          }
+        // Target kecerahan bersama untuk kedua wajah (rata-rata berdua + sedikit bias latar)
+        let targetFaceLum = 152;
+        if (hFaceStats && gFaceStats) {
+          const pairAvg = (hFaceStats.lum + gFaceStats.lum) / 2;
+          const bgInfluence = isNoBg ? 0 : 0.22;
+          const clampedBg = Math.max(115, Math.min(185, bgStats.lum));
+          targetFaceLum = pairAvg * (1 - bgInfluence) + clampedBg * bgInfluence;
+        } else if (hFaceStats) {
+          const bgInfluence = isNoBg ? 0 : 0.22;
+          const clampedBg = Math.max(115, Math.min(185, bgStats.lum));
+          targetFaceLum =
+            hFaceStats.lum * (1 - bgInfluence) + clampedBg * bgInfluence;
         }
 
+        const drawHost = () => {
+          if (!hCut || !hFaceStats) return;
+          const prepared = harmonizeSubjectCanvas(
+            hCut,
+            hFaceStats,
+            targetFaceLum,
+            bgStats,
+            {
+              harmonize: tuning.harmonize,
+              lightWrap: tuning.lightWrap,
+              contrast: tuning.contrast,
+              warmth: tuning.warmth,
+              isNoBg,
+            }
+          );
+          drawAlignedPerson(
+            ctx,
+            prepared,
+            hostEyesList[i] ?? null,
+            hostSharedScale,
+            sx,
+            sy,
+            sw,
+            sh,
+            isSolo ? 0.5 : leftAnchor,
+            targetEyeLineY,
+            Math.round(sw * 0.012),
+            !isNoBg
+          );
+        };
+
+        const drawGuest = () => {
+          if (!gCut || !gFaceStats) return;
+          const prepared = harmonizeSubjectCanvas(
+            gCut,
+            gFaceStats,
+            targetFaceLum,
+            bgStats,
+            {
+              harmonize: tuning.harmonize,
+              lightWrap: tuning.lightWrap,
+              contrast: tuning.contrast,
+              warmth: tuning.warmth,
+              isNoBg,
+            }
+          );
+          drawAlignedPerson(
+            ctx,
+            prepared,
+            guestEyesList[i] ?? null,
+            guestSharedScale,
+            sx,
+            sy,
+            sw,
+            sh,
+            rightAnchor,
+            targetEyeLineY,
+            -Math.round(sw * 0.012),
+            !isNoBg
+          );
+        };
+
+        if (isSolo) {
+          drawHost();
+        } else if (tuning.frontLayer === "left") {
+          drawGuest();
+          drawHost();
+        } else {
+          drawHost();
+          drawGuest();
+        }
+
+        // Terapkan filter warna seragam ke latar + kedua subjek sekaligus (Safari-safe)
+        applyFilterPresetPixels(ctx, sx, sy, sw, sh, config.filter);
         ctx.restore();
       }
     } else {
@@ -611,7 +859,6 @@ export async function composeStrip(
         ctx.clip();
 
         await drawBackdrop(ctx, config.backdrop, sx, sy, sw, sh);
-        ctx.filter = filterCss;
 
         if (isSolo) {
           const hostImg = hostImgs[i];
@@ -656,17 +903,17 @@ export async function composeStrip(
             );
           }
 
-          ctx.filter = "none";
           ctx.fillStyle = template.dividerColor ?? "#2B2118";
           ctx.fillRect(sx + halfW - 1.5, sy, 3, sh);
         }
+
+        applyFilterPresetPixels(ctx, sx, sy, sw, sh, config.filter);
         ctx.restore();
       }
     }
   }
 
   // Gambar PNG template transparan DI ATAS foto supaya semua stiker, border, dan teks tetap tajam di depan!
-  ctx.filter = "none";
   ctx.drawImage(overlayImg, 0, 0, canvas.width, canvas.height);
 
   // Tampilkan Nama & Kota dinamis sesuai karakter masing-masing template

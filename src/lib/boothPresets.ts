@@ -7,11 +7,17 @@ import type {
 } from "@/types/booth";
 
 export const DEFAULT_TUNING: CompositionTuning = {
-  featherPx: 2,
-  erodePx: 1.5,
+  featherPx: 1.5,
+  erodePx: 1,
   scale: 1,
   horizontalOffset: 0,
-  eyeLineOffset: 0,
+  eyeLineOffset: 0.03,
+  defringe: 0.9,
+  harmonize: 0.65,
+  lightWrap: 0.35,
+  contrast: 1.04,
+  warmth: 0.03,
+  frontLayer: "right",
 };
 
 export const DEFAULT_BOOTH_CONFIG: BoothConfig = {

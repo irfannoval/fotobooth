@@ -3,9 +3,9 @@
 import type { ImageSegmenter } from "@mediapipe/tasks-vision";
 
 export interface CutoutOptions {
-  /** Radius kikis tepi dalam pixel (disarankan 1-2 px) */
+  /** Radius kikis tepi dalam pixel (fractional didukung, disarankan 0.5-2 px) */
   erodePx?: number;
-  /** Radius blur/feather tepi dalam pixel (disarankan 2 px) */
+  /** Radius blur/feather tepi dalam pixel (disarankan 1-2.5 px) */
   featherPx?: number;
   /** Kuat penghilang pinggiran terang / halo putih (0..1) */
   defringeStrength?: number;
@@ -14,9 +14,11 @@ export interface CutoutOptions {
 interface CachedMask {
   width: number;
   height: number;
-  /** Mask foreground mentah 0..1 sudah diperbesar halus ke resolusi foto */
+  /** Mask foreground mentah 0..1 sudah diperbesar halus & snapped ke tepi gambar */
   fgMask: Float32Array;
-  /** Pixel RGB asli foto (RGBA Uint8ClampedArray) */
+  /** Mask khusus area rambut (class 1) untuk proteksi helai tipis */
+  hairMask: Float32Array;
+  /** Pixel RGBA asli foto */
   rawPixels: Uint8ClampedArray;
 }
 
@@ -28,13 +30,22 @@ const MULTICLASS_MODEL_URL =
 let segmenterPromise: Promise<ImageSegmenter | null> | null = null;
 let segmenterInstance: ImageSegmenter | null = null;
 
-/** Cache mask per foto agar slider feather/erode terasa instan di browser */
+/** Cache mask per foto (dibatasi maks 16 foto agar RAM HP aman) */
+const MAX_CACHE_ENTRIES = 16;
 const maskCache = new Map<string, CachedMask>();
+
+function setCacheEntry(key: string, entry: CachedMask) {
+  if (maskCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = maskCache.keys().next().value;
+    if (oldestKey) maskCache.delete(oldestKey);
+  }
+  maskCache.set(key, entry);
+}
 
 /**
  * Memuat model MediaPipe Image Segmenter `selfie_multiclass_256x256` lebih awal.
- * Model ini memisahkan background (0) dari hair (1), body-skin (2), face-skin (3),
- * clothes (4), dan others/accessories (5).
+ * Kelas model:
+ * 0 = background, 1 = hair, 2 = body-skin, 3 = face-skin, 4 = clothes, 5 = others/accessories
  */
 export async function preloadSegmenter(): Promise<boolean> {
   if (typeof window === "undefined") return false;
@@ -59,7 +70,6 @@ export async function preloadSegmenter(): Promise<boolean> {
           );
           return segmenterInstance;
         } catch {
-          // Fallback ke CPU bila GPU delegate tidak didukung di browser HP lama
           segmenterInstance = await vision.ImageSegmenter.createFromOptions(
             fileset,
             {
@@ -86,8 +96,7 @@ export async function preloadSegmenter(): Promise<boolean> {
 }
 
 /**
- * Perbesar mask (mis. 256×256) ke ukuran foto asli menggunakan interpolasi bilinear
- * agar tidak patah-patah / bergerigi.
+ * Perbesar mask (mis. 256×256) ke ukuran foto asli dengan interpolasi bilinear.
  */
 function upscaleMaskBilinear(
   src: Float32Array,
@@ -126,17 +135,16 @@ function upscaleMaskBilinear(
 }
 
 /**
- * Morphological erosion separable (horizontal lalu vertical min-filter)
- * untuk mengikis pinggiran luar mask sebesar 1-2 px.
+ * Box filter cepat O(N) separable (dipakai oleh Guided Filter & Feather).
  */
-function erodeMask(
-  mask: Float32Array,
+function boxFilter(
+  src: Float32Array,
   w: number,
   h: number,
   radius: number
 ): Float32Array {
-  const r = Math.round(radius);
-  if (r <= 0) return mask;
+  const r = Math.max(0, Math.round(radius));
+  if (r <= 0) return new Float32Array(src);
 
   const tmp = new Float32Array(w * h);
   const out = new Float32Array(w * h);
@@ -144,29 +152,49 @@ function erodeMask(
   // Horizontal pass
   for (let y = 0; y < h; y++) {
     const row = y * w;
+    let sum = 0;
+    let count = 0;
+    const maxInit = Math.min(w - 1, r);
+    for (let x = 0; x <= maxInit; x++) {
+      sum += src[row + x];
+      count++;
+    }
     for (let x = 0; x < w; x++) {
-      let minVal = 1;
-      const x0 = Math.max(0, x - r);
-      const x1 = Math.min(w - 1, x + r);
-      for (let k = x0; k <= x1; k++) {
-        const v = mask[row + k];
-        if (v < minVal) minVal = v;
+      tmp[row + x] = sum / count;
+      const removeIdx = x - r;
+      const addIdx = x + r + 1;
+      if (removeIdx >= 0) {
+        sum -= src[row + removeIdx];
+        count--;
       }
-      tmp[row + x] = minVal;
+      if (addIdx < w) {
+        sum += src[row + addIdx];
+        count++;
+      }
     }
   }
 
   // Vertical pass
   for (let x = 0; x < w; x++) {
+    let sum = 0;
+    let count = 0;
+    const maxInit = Math.min(h - 1, r);
+    for (let y = 0; y <= maxInit; y++) {
+      sum += tmp[y * w + x];
+      count++;
+    }
     for (let y = 0; y < h; y++) {
-      let minVal = 1;
-      const y0 = Math.max(0, y - r);
-      const y1 = Math.min(h - 1, y + r);
-      for (let k = y0; k <= y1; k++) {
-        const v = tmp[k * w + x];
-        if (v < minVal) minVal = v;
+      out[y * w + x] = sum / count;
+      const removeIdx = y - r;
+      const addIdx = y + r + 1;
+      if (removeIdx >= 0) {
+        sum -= tmp[removeIdx * w + x];
+        count--;
       }
-      out[y * w + x] = minVal;
+      if (addIdx < h) {
+        sum += tmp[addIdx * w + x];
+        count++;
+      }
     }
   }
 
@@ -174,165 +202,295 @@ function erodeMask(
 }
 
 /**
- * Box blur separable dua kali (mendekati Gaussian blur lembut) untuk feather tepi.
+ * Edge-Aware Guided Filter (He et al.) menggunakan luminansi foto asli sebagai panduan.
+ * Mengunci tepi mask 256×256 yang buram tepat ke tepi rambut, hijab, bahu, dan jari asli!
  */
-function featherMask(
+function guidedFilterMask(
+  mask: Float32Array,
+  rawPixels: Uint8ClampedArray,
+  w: number,
+  h: number,
+  radius = 4,
+  eps = 0.0028
+): Float32Array {
+  const n = w * h;
+  const guide = new Float32Array(n);
+  const guideSq = new Float32Array(n);
+  const guideMask = new Float32Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const idx = i * 4;
+    // Normalized luminance [0..1]
+    const lum =
+      (0.299 * rawPixels[idx] +
+        0.587 * rawPixels[idx + 1] +
+        0.114 * rawPixels[idx + 2]) /
+      255;
+    guide[i] = lum;
+    guideSq[i] = lum * lum;
+    guideMask[i] = lum * mask[i];
+  }
+
+  const meanI = boxFilter(guide, w, h, radius);
+  const meanP = boxFilter(mask, w, h, radius);
+  const meanII = boxFilter(guideSq, w, h, radius);
+  const meanIP = boxFilter(guideMask, w, h, radius);
+
+  const a = new Float32Array(n);
+  const b = new Float32Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const varI = meanII[i] - meanI[i] * meanI[i];
+    const covIP = meanIP[i] - meanI[i] * meanP[i];
+    const ai = covIP / (varI + eps);
+    a[i] = ai;
+    b[i] = meanP[i] - ai * meanI[i];
+  }
+
+  const meanA = boxFilter(a, w, h, radius);
+  const meanB = boxFilter(b, w, h, radius);
+
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const v = meanA[i] * guide[i] + meanB[i];
+    out[i] = v < 0 ? 0 : v > 1 ? 1 : v;
+  }
+  return out;
+}
+
+/**
+ * Erosi halus (supports fractional radius) menggunakan interpolasi antara mask asli
+ * dan mask erosi integer agar kontur bahu & rambut tetap mulus, tidak kotak-kotak.
+ */
+function erodeMaskSoft(
   mask: Float32Array,
   w: number,
   h: number,
   radius: number
 ): Float32Array {
-  const r = Math.max(0, Math.round(radius));
-  if (r <= 0) return mask;
+  if (radius <= 0.02) return mask;
 
-  let cur = mask;
-  const tmp = new Float32Array(w * h);
+  const rCeil = Math.ceil(radius);
+  const rFloor = Math.floor(radius);
+  const frac = radius - rFloor;
 
-  // 2 pass untuk hasil halus menyerupai Gaussian
-  for (let pass = 0; pass < 2; pass++) {
-    // Horizontal
+  const erodeInt = (input: Float32Array, r: number): Float32Array => {
+    if (r <= 0) return input;
+    const tmp = new Float32Array(w * h);
+    const out = new Float32Array(w * h);
+
     for (let y = 0; y < h; y++) {
       const row = y * w;
-      let sum = 0;
-      let count = 0;
-      for (let x = 0; x <= Math.min(w - 1, r); x++) {
-        sum += cur[row + x];
-        count++;
-      }
       for (let x = 0; x < w; x++) {
-        tmp[row + x] = sum / count;
-        const removeIdx = x - r;
-        const addIdx = x + r + 1;
-        if (removeIdx >= 0) {
-          sum -= cur[row + removeIdx];
-          count--;
+        let minVal = 1;
+        const x0 = Math.max(0, x - r);
+        const x1 = Math.min(w - 1, x + r);
+        for (let k = x0; k <= x1; k++) {
+          const v = input[row + k];
+          if (v < minVal) minVal = v;
         }
-        if (addIdx < w) {
-          sum += cur[row + addIdx];
-          count++;
-        }
+        tmp[row + x] = minVal;
       }
     }
 
-    const next = new Float32Array(w * h);
-    // Vertical
     for (let x = 0; x < w; x++) {
-      let sum = 0;
-      let count = 0;
-      for (let y = 0; y <= Math.min(h - 1, r); y++) {
-        sum += tmp[y * w + x];
-        count++;
-      }
       for (let y = 0; y < h; y++) {
-        next[y * w + x] = sum / count;
-        const removeIdx = y - r;
-        const addIdx = y + r + 1;
-        if (removeIdx >= 0) {
-          sum -= tmp[removeIdx * w + x];
-          count--;
+        let minVal = 1;
+        const y0 = Math.max(0, y - r);
+        const y1 = Math.min(h - 1, y + r);
+        for (let k = y0; k <= y1; k++) {
+          const v = tmp[k * w + x];
+          if (v < minVal) minVal = v;
         }
-        if (addIdx < h) {
-          sum += tmp[addIdx * w + x];
-          count++;
-        }
+        out[y * w + x] = minVal;
       }
     }
-    cur = next;
-  }
 
-  return cur;
+    return out;
+  };
+
+  const base = rFloor > 0 ? erodeInt(mask, rFloor) : mask;
+  if (frac <= 0.02) return base;
+
+  const fuller = erodeInt(mask, rCeil);
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = base[i] * (1 - frac) + fuller[i] * frac;
+  }
+  return out;
 }
 
 /**
- * Defringe: hilangkan pinggiran terang/halo putih pada piksel tepi semi-transparan
- * dengan menarik warna RGB tepi ke warna piksel interior yang benar-benar solid.
+ * Feather Gaussian-like (2-pass separable box filter) dengan dukungan nilai pecahan.
  */
-function defringePixels(
+function featherMaskSoft(
+  mask: Float32Array,
+  w: number,
+  h: number,
+  radius: number
+): Float32Array {
+  if (radius <= 0.05) return mask;
+
+  const rFloor = Math.floor(radius);
+  const rCeil = Math.ceil(radius);
+  const frac = radius - rFloor;
+
+  const blurPass = (r: number) => {
+    if (r <= 0) return mask;
+    return boxFilter(boxFilter(mask, w, h, r), w, h, r);
+  };
+
+  const low = blurPass(rFloor);
+  if (frac <= 0.05) return low;
+  const high = blurPass(rCeil);
+
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = low[i] * (1 - frac) + high[i] * frac;
+  }
+  return out;
+}
+
+/**
+ * True Color Decontamination (FG/BG un-premultiply):
+ * Memperkirakan warna dinding/background lokal di luar siluet lalu mengurangi bias warna
+ * background dari tepi semi-transparan rambut, hijab, dan bahu sehingga halo putih hilang total.
+ */
+function decontaminateEdges(
   outData: Uint8ClampedArray,
   alphaMask: Float32Array,
   w: number,
   h: number,
   strength: number
 ) {
-  if (strength <= 0) return;
+  if (strength <= 0.01) return;
 
-  const sampleRadius = 4;
+  const fgRadius = 5;
+  const bgRadius = 6;
+
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const p = y * w + x;
       const a = alphaMask[p];
       if (a <= 0.02 || a >= 0.96) continue;
 
-      let sr = 0;
-      let sg = 0;
-      let sb = 0;
-      let weightSum = 0;
+      let fgR = 0,
+        fgG = 0,
+        fgB = 0,
+        fgW = 0;
+      let bgR = 0,
+        bgG = 0,
+        bgB = 0,
+        bgW = 0;
 
-      const y0 = Math.max(0, y - sampleRadius);
-      const y1 = Math.min(h - 1, y + sampleRadius);
-      const x0 = Math.max(0, x - sampleRadius);
-      const x1 = Math.min(w - 1, x + sampleRadius);
+      const y0 = Math.max(0, y - bgRadius);
+      const y1 = Math.min(h - 1, y + bgRadius);
+      const x0 = Math.max(0, x - bgRadius);
+      const x1 = Math.min(w - 1, x + bgRadius);
 
       for (let ny = y0; ny <= y1; ny++) {
+        const dy = Math.abs(ny - y);
         const row = ny * w;
         for (let nx = x0; nx <= x1; nx++) {
+          const dx = Math.abs(nx - x);
           const np = row + nx;
           const na = alphaMask[np];
-          if (na < 0.92) continue;
           const idx = np * 4;
-          const wgt = na * na;
-          sr += outData[idx] * wgt;
-          sg += outData[idx + 1] * wgt;
-          sb += outData[idx + 2] * wgt;
-          weightSum += wgt;
+
+          if (na > 0.93 && dy <= fgRadius && dx <= fgRadius) {
+            const wgt = na * na / (1 + (dx + dy) * 0.25);
+            fgR += outData[idx] * wgt;
+            fgG += outData[idx + 1] * wgt;
+            fgB += outData[idx + 2] * wgt;
+            fgW += wgt;
+          } else if (na < 0.08) {
+            const wgt = (1 - na) / (1 + (dx + dy) * 0.2);
+            bgR += outData[idx] * wgt;
+            bgG += outData[idx + 1] * wgt;
+            bgB += outData[idx + 2] * wgt;
+            bgW += wgt;
+          }
         }
       }
 
-      if (weightSum > 0) {
-        const avgR = sr / weightSum;
-        const avgG = sg / weightSum;
-        const avgB = sb / weightSum;
-        const idx = p * 4;
+      if (fgW <= 0) continue;
 
-        // Makin terang tepi dibanding interior, makin kuat pembersihan halo putihnya
-        const edgeLum =
-          (outData[idx] + outData[idx + 1] + outData[idx + 2]) / 3;
-        const innerLum = (avgR + avgG + avgB) / 3;
-        const brightBoost = edgeLum > innerLum + 18 ? 1 : 0.65;
-        const blend = Math.min(1, strength * (1 - a * 0.72) * brightBoost);
+      const avgFgR = fgR / fgW;
+      const avgFgG = fgG / fgW;
+      const avgFgB = fgB / fgW;
 
-        outData[idx] = Math.round(outData[idx] * (1 - blend) + avgR * blend);
-        outData[idx + 1] = Math.round(
-          outData[idx + 1] * (1 - blend) + avgG * blend
-        );
-        outData[idx + 2] = Math.round(
-          outData[idx + 2] * (1 - blend) + avgB * blend
-        );
+      const idx = p * 4;
+      const curR = outData[idx];
+      const curG = outData[idx + 1];
+      const curB = outData[idx + 2];
+
+      // 1. Jika ada estimasi warna background lokal, hitung un-premultiply color: F = (C - (1-a)B)/a
+      let cleanR = avgFgR;
+      let cleanG = avgFgG;
+      let cleanB = avgFgB;
+
+      if (bgW > 0 && a > 0.14) {
+        const avgBgR = bgR / bgW;
+        const avgBgG = bgG / bgW;
+        const avgBgB = bgB / bgW;
+
+        const invA = Math.min(4.5, 1 / Math.max(0.22, a));
+        const unR = Math.max(0, Math.min(255, (curR - (1 - a) * avgBgR) * invA));
+        const unG = Math.max(0, Math.min(255, (curG - (1 - a) * avgBgG) * invA));
+        const unB = Math.max(0, Math.min(255, (curB - (1 - a) * avgBgB) * invA));
+
+        // Campur un-premultiplied (untuk detail natural) dengan warna interior FG (stabilisasi noise)
+        cleanR = unR * 0.45 + avgFgR * 0.55;
+        cleanG = unG * 0.45 + avgFgG * 0.55;
+        cleanB = unB * 0.45 + avgFgB * 0.55;
       }
+
+      // 2. Boost kuat bila piksel tepi jelas lebih terang dari interior (halo dinding putih)
+      const edgeLum = 0.299 * curR + 0.587 * curG + 0.114 * curB;
+      const innerLum = 0.299 * avgFgR + 0.587 * avgFgG + 0.114 * avgFgB;
+      const haloBoost = edgeLum > innerLum + 14 ? 1.0 : 0.72;
+      const blend = Math.min(1, strength * (1 - a * 0.65) * haloBoost);
+
+      outData[idx] = Math.round(curR * (1 - blend) + cleanR * blend);
+      outData[idx + 1] = Math.round(curG * (1 - blend) + cleanG * blend);
+      outData[idx + 2] = Math.round(curB * (1 - blend) + cleanB * blend);
     }
   }
 }
 
 /**
- * Terapkan erode + feather + defringe ke mask cache dan hasilkan canvas PNG cutout.
+ * Terapkan erode halus + kurva lembut (melindungi rambut) + feather + color decontamination
+ * ke mask cache dan hasilkan canvas PNG cutout.
  */
 function renderCutoutFromCache(
   cached: CachedMask,
   opts: CutoutOptions
 ): HTMLCanvasElement {
-  const { width: w, height: h, fgMask, rawPixels } = cached;
-  const erodePx = opts.erodePx ?? 1.5;
-  const featherPx = opts.featherPx ?? 2;
+  const { width: w, height: h, fgMask, hairMask, rawPixels } = cached;
+  const erodePx = opts.erodePx ?? 1;
+  const featherPx = opts.featherPx ?? 1.5;
   const defringeStrength = opts.defringeStrength ?? 0.9;
 
-  // Threshold lembut awal supaya background lemah langsung hilang
-  const tightened = new Float32Array(w * h);
+  // Threshold adaptif: area rambut memakai batas lebih lembut supaya helai tidak hilang
+  const refined = new Float32Array(w * h);
   for (let i = 0; i < fgMask.length; i++) {
-    tightened[i] = smoothstep(0.32, 0.72, fgMask[i]);
+    const hairFactor = Math.min(1, hairMask[i] * 1.4);
+    const low = 0.36 - hairFactor * 0.12;
+    const high = 0.74 - hairFactor * 0.08;
+    refined[i] = smoothstep(low, high, fgMask[i]);
   }
 
-  const eroded = erodeMask(tightened, w, h, erodePx);
-  const feathered = featherMask(eroded, w, h, featherPx);
+  // Kurangi erosi sedikit di area rambut agar tidak mengikis poni/rambut tipis
+  const erodedFull = erodeMaskSoft(refined, w, h, erodePx);
+  const erodedSoft = erodeMaskSoft(refined, w, h, Math.max(0, erodePx * 0.38));
+
+  const combined = new Float32Array(w * h);
+  for (let i = 0; i < combined.length; i++) {
+    const hMix = Math.min(1, hairMask[i] * 1.5);
+    combined[i] = erodedFull[i] * (1 - hMix) + erodedSoft[i] * hMix;
+  }
+
+  const feathered = featherMaskSoft(combined, w, h, featherPx);
 
   const canvas = document.createElement("canvas");
   canvas.width = w;
@@ -344,16 +502,18 @@ function renderCutoutFromCache(
   const d = imgData.data;
 
   for (let i = 0; i < feathered.length; i++) {
-    d[i * 4 + 3] = Math.round(Math.max(0, Math.min(1, feathered[i])) * 255);
+    const a = feathered[i];
+    // Hapus noise alpha sangat kecil (< 0.025) supaya tidak ada kabut kotor di latar
+    d[i * 4 + 3] = a < 0.025 ? 0 : Math.round(Math.min(1, a) * 255);
   }
 
-  defringePixels(d, feathered, w, h, defringeStrength);
+  decontaminateEdges(d, feathered, w, h, defringeStrength);
   ctx.putImageData(imgData, 0, 0);
   return canvas;
 }
 
 /**
- * Jalankan segmentasi multiclass pada gambar dan simpan mask mentahnya di cache.
+ * Jalankan segmentasi multiclass + edge-aware Guided Filter dan simpan mask mentahnya di cache.
  */
 export async function segmentImageToCutoutCanvas(
   dataUrl: string,
@@ -398,17 +558,23 @@ export async function segmentImageToCutoutCanvas(
     // Gabungkan SEMUA kelas selain background (index 0):
     // 1=hair, 2=body-skin, 3=face-skin, 4=clothes, 5=others/accessories
     const fgLowRes = new Float32Array(count);
+    const hairLowRes = new Float32Array(count);
+
     if (masks.length > 1) {
       const classArrays = masks.map((m) => m.getAsFloat32Array());
+      const bgArr = classArrays[0];
+      const hairArr = classArrays[1];
+
       for (let i = 0; i < count; i++) {
         let fgSum = 0;
         for (let c = 1; c < classArrays.length; c++) {
           fgSum += classArrays[c][i] ?? 0;
         }
-        fgLowRes[i] = Math.min(1, fgSum);
+        const invBg = 1 - (bgArr[i] ?? 0);
+        fgLowRes[i] = Math.min(1, Math.max(fgSum, invBg * 0.96));
+        hairLowRes[i] = Math.max(0, Math.min(1, hairArr?.[i] ?? 0));
       }
     } else {
-      // Cadangan bila hanya 1 mask tersedia
       const single = masks[0].getAsFloat32Array();
       for (let i = 0; i < count; i++) {
         fgLowRes[i] = Math.max(0, Math.min(1, single[i] ?? 0));
@@ -417,17 +583,23 @@ export async function segmentImageToCutoutCanvas(
 
     result.close();
 
-    // Perbesar mask ke resolusi foto secara halus (bilinear)
-    const fgMask = upscaleMaskBilinear(fgLowRes, maskW, maskH, w, h);
     const rawPixels = fctx.getImageData(0, 0, w, h).data;
+
+    // 1. Perbesar mask ke resolusi foto secara halus (bilinear)
+    const fgUpscaled = upscaleMaskBilinear(fgLowRes, maskW, maskH, w, h);
+    const hairMask = upscaleMaskBilinear(hairLowRes, maskW, maskH, w, h);
+
+    // 2. Edge-aware Guided Filter: kunci tepi mask tepat ke kontur foto asli
+    const guidedFg = guidedFilterMask(fgUpscaled, rawPixels, w, h, 4, 0.0028);
 
     const entry: CachedMask = {
       width: w,
       height: h,
-      fgMask,
+      fgMask: guidedFg,
+      hairMask,
       rawPixels: new Uint8ClampedArray(rawPixels),
     };
-    maskCache.set(dataUrl, entry);
+    setCacheEntry(dataUrl, entry);
 
     return {
       canvas: renderCutoutFromCache(entry, opts),
@@ -439,11 +611,6 @@ export async function segmentImageToCutoutCanvas(
   }
 }
 
-/**
- * Helper kompatibilitas untuk menghasilkan PNG data URL langsung.
- * Untuk mode satu frame, sebaiknya kirim foto mentah lewat WebRTC
- * lalu biarkan stripComposer melakukan segmentasi + penyetelan feather/erode live.
- */
 export async function removeBackgroundFromDataUrl(
   dataUrl: string,
   opts: CutoutOptions = {}

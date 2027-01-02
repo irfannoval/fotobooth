@@ -26,6 +26,18 @@ export interface CompositionTuning {
   scale: number;
   horizontalOffset: number;
   eyeLineOffset: number;
+  /** Kuat penghilang pinggiran terang/halo putih (0..1) */
+  defringe: number;
+  /** Kuat penyamaan kecerahan & warna wajah kedua orang terhadap latar (0..1) */
+  harmonize: number;
+  /** Kuat bias cahaya latar di tepi bahu/rambut (0..1) */
+  lightWrap: number;
+  /** Penyesuaian kontras hasil akhir gabungan (0.8..1.3) */
+  contrast: number;
+  /** Penyesuaian kehangatan/white balance gabungan (-0.25..0.25) */
+  warmth: number;
+  /** Siapa yang berada di layer depan saat bahu sedikit bersentuhan */
+  frontLayer: "left" | "right";
 }
 
 export interface LightAdjust {
